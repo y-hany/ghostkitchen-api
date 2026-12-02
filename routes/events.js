@@ -137,7 +137,7 @@ router.post('/', verifyToken, requireRole('chef'), validateUUID('booking_id'), a
 
     const { rows } = await pool.query(
       `INSERT INTO events (booking_id, title, menu_description, ticket_price, capacity, starts_at, is_private, verification_status)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, 'pending')
+       VALUES ($1, $2, $3, $4, $5, $6, $7, 'verified')
        RETURNING *`,
       [booking_id, cleanTitle, cleanMenu, price, cap, startsAt, isPrivate]
     );

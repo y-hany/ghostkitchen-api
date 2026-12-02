@@ -1340,7 +1340,7 @@ function openKitchenDetail(kId, cardPhoto) {
     slotsHtml = openSlots.map(s => {
       var hrs = slotHours(s);
       var cost = hrs * (k.hourly_rate || 250);
-      var mine = S.bookings.filter(b => b.slot_id === s.id && (b.chef_id === S.session?.id || b.chef === me()))[0];
+      var mine = (S.bookings || []).find(b => b.slot_id === s.id && (!b.chef_id || b.chef_id === S.session?.id));
       var btnHtml = '';
 
       if (mine) {
@@ -2908,18 +2908,42 @@ document.addEventListener('click', async e => {
   // Live Backend Mutations
   try {
     if (a === 'request') {
-      if (role() !== 'chef') {
-        toast('Chef account required. Switching to Chef persona...');
-        var demoRes = await api('POST', '/demo-login', { role: 'chef' });
-        localStorage.setItem('gk_token', demoRes.token);
-        S.session = demoRes.user;
-        saveSession();
-        updateNav();
+      if (b.disabled) return;
+      b.disabled = true;
+      var origText = b.textContent;
+      b.textContent = 'Requesting…';
+      try {
+        if (role() !== 'chef') {
+          toast('Chef account required. Switching to Chef persona...');
+          var demoRes = await api('POST', '/demo-login', { role: 'chef' });
+          localStorage.setItem('gk_token', demoRes.token);
+          S.session = demoRes.user;
+          saveSession();
+          updateNav();
+        }
+        var bkRes = await api('POST', '/bookings', { slot_id: id });
+        if (bkRes && bkRes.booking) {
+          S.bookings = (S.bookings || []).concat([bkRes.booking]);
+        }
+        toast('Booking request sent! Host can now approve it.');
+        closeModal();
+        route();
+      } catch (reqErr) {
+        if (reqErr.message && reqErr.message.toLowerCase().includes('already requested')) {
+          try {
+            var latestB = await api('GET', '/bookings');
+            S.bookings = latestB.bookings || S.bookings;
+          } catch (_) {}
+          var existingBk = (S.bookings || []).find(x => x.slot_id === id);
+          var st = existingBk ? existingBk.status : 'pending';
+          b.outerHTML = B(st, 'Request ' + st);
+          toast('You already requested this shift (Status: ' + st + ').');
+        } else {
+          b.disabled = false;
+          b.textContent = origText;
+          toast('Action error: ' + reqErr.message);
+        }
       }
-      await api('POST', '/bookings', { slot_id: id });
-      toast('Booking request sent! Switch to Host in Tester Mode to approve it.');
-      closeModal();
-      route();
     } else if (a === 'approve' && role() === 'host') {
       await api('PATCH', '/bookings/' + id + '/approve');
       toast('Chef booking approved!');
@@ -3101,7 +3125,7 @@ document.addEventListener('submit', async e => {
         capacity: +x.capacity.value
       });
       closeModal();
-      toast('Pop-up submitted! Awaiting Platform Admin verification before public listing.');
+      toast('Pop-up dinner published! Check Supper Clubs to view it live.');
       setRoute('#chef-bookings');
     }
     else if (t === 'reserve') {

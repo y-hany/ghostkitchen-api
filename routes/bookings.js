@@ -24,7 +24,7 @@ router.get('/', verifyToken, async (req, res) => {
     if (req.user.role === 'chef') {
       // Chef: own bookings with kitchen + slot detail
       sql = `
-        SELECT b.id, b.booking_no, b.status, b.decided_at, b.created_at, b.updated_at,
+        SELECT b.id, b.booking_no, b.chef_id, b.status, b.decided_at, b.created_at, b.updated_at,
                b.slot_id, s.start_time, s.end_time, s.status AS slot_status,
                k.id AS kitchen_id, k.name AS kitchen_name, k.address, k.hourly_rate
         FROM bookings b
