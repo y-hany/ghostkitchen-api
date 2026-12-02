@@ -31,7 +31,7 @@ router.get('/', async (req, res) => {
     if (header) {
       try {
         const jwt = require('jsonwebtoken');
-        const decoded = jwt.verify(header, process.env.JWT_SECRET);
+        const decoded = jwt.verify(header, process.env.JWT_SECRET, { algorithms: ['HS256'] });
         callerRole = decoded.role;
         callerId   = decoded.id;
       } catch { /* expired / invalid — treat as guest */ }
@@ -50,11 +50,12 @@ router.get('/', async (req, res) => {
         params = [equipFilter];
       }
     } else {
-      // Public / host / chef / attendee browsing marketplace: verified only
+      // Public / host / chef / attendee browsing marketplace: verified & non-private only
       sql = `SELECT k.*, u.name AS host_name
              FROM kitchens k
              JOIN users u ON u.id = k.host_id
-             WHERE k.verification_status = 'verified'`;
+             WHERE k.verification_status = 'verified'
+               AND k.is_private = false`;
       if (equipFilter.length) {
         sql += ` AND k.equipment @> $1::text[]`;
         params = [equipFilter];
@@ -104,8 +105,8 @@ router.get('/:id', validateUUID(), async (req, res) => {
 
     const kitchen = kRows[0];
 
-    // Data protection: unverified/rejected kitchens only accessible to owner host or admin
-    if (kitchen.verification_status !== 'verified') {
+    // Data protection: private or unverified/rejected kitchens only accessible to owner host or admin
+    if (kitchen.is_private || kitchen.verification_status !== 'verified') {
       let isAuthorized = false;
       const header = (req.headers.authorization || '').replace('Bearer ', '');
       if (header) {
@@ -138,7 +139,8 @@ router.get('/:id', validateUUID(), async (req, res) => {
 // ── POST /api/kitchens ─────────────────────────────────────────────────────────
 router.post('/', verifyToken, requireRole('host'), async (req, res) => {
   try {
-    const { name, address, license_info, hourly_rate, equipment } = req.body;
+    const { name, address, license_info, hourly_rate, equipment, is_private } = req.body;
+    const isPrivate = Boolean(is_private);
 
     // Validate lengths and bounds
     const errors = [];
@@ -146,12 +148,20 @@ router.post('/', verifyToken, requireRole('host'), async (req, res) => {
       errors.push('Kitchen name must be between 4 and 120 characters.');
     if (!address || String(address).trim().length < 8 || String(address).length > 250)
       errors.push('Full street address and district must be between 8 and 250 characters.');
-    if (!license_info || String(license_info).trim().length < 4 || String(license_info).length > 100)
-      errors.push('MOH commercial permit number is required (4–100 characters).');
 
-    const rate = parseFloat(hourly_rate);
-    if (isNaN(rate) || rate < 150 || rate > 50000)
-      errors.push('Hourly rate must be between 150 and 50,000 EGP/hour.');
+    if (!isPrivate) {
+      if (!license_info || String(license_info).trim().length < 4 || String(license_info).length > 100)
+        errors.push('MOH commercial permit number is required (4–100 characters).');
+    }
+
+    let rate = parseFloat(hourly_rate);
+    if (isPrivate) {
+      if (isNaN(rate) || rate <= 0) rate = 250;
+      if (rate > 50000) errors.push('Hourly rate cannot exceed 50,000 EGP/hour.');
+    } else {
+      if (isNaN(rate) || rate < 150 || rate > 50000)
+        errors.push('Hourly rate must be between 150 and 50,000 EGP/hour.');
+    }
     if (errors.length)
       return res.status(400).json({ error: errors.join(' ') });
 
@@ -166,13 +176,16 @@ router.post('/', verifyToken, requireRole('host'), async (req, res) => {
 
     const cleanName = sanitizeText(name, 120);
     const cleanAddr = sanitizeText(address, 250);
-    const cleanLic  = sanitizeText(license_info, 100);
+    const cleanLic  = isPrivate
+      ? sanitizeText(license_info || 'Private Residence / Home Kitchen', 100)
+      : sanitizeText(license_info, 100);
+    const initialStatus = isPrivate ? 'verified' : 'pending';
 
     const { rows } = await pool.query(
-      `INSERT INTO kitchens (host_id, name, address, license_info, hourly_rate, equipment, verification_status)
-       VALUES ($1, $2, $3, $4, $5, $6, 'pending')
+      `INSERT INTO kitchens (host_id, name, address, license_info, hourly_rate, equipment, is_private, verification_status)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
        RETURNING *`,
-      [req.user.id, cleanName, cleanAddr, cleanLic, rate, equip]
+      [req.user.id, cleanName, cleanAddr, cleanLic, rate, equip, isPrivate, initialStatus]
     );
     return res.status(201).json({ kitchen: rows[0] });
 

@@ -57,6 +57,8 @@ router.get('/', async (req, res) => {
        LEFT JOIN tickets t ON t.event_id = e.id
        WHERE b.status = 'approved'
          AND e.verification_status = 'verified'
+         AND e.is_private = false
+         AND k.is_private = false
          AND (e.starts_at IS NULL OR e.starts_at > NOW())
        GROUP BY e.id, b.id, s.id, k.id, u.id
        ORDER BY e.starts_at ASC NULLS LAST, e.created_at DESC`
@@ -92,9 +94,10 @@ router.post('/', verifyToken, requireRole('chef'), validateUUID('booking_id'), a
 
     // Booking must belong to this chef
     const { rows: bRows } = await pool.query(
-      `SELECT b.id, b.chef_id, b.status, s.start_time, s.end_time
+      `SELECT b.id, b.chef_id, b.status, s.start_time, s.end_time, k.is_private
        FROM bookings b
        JOIN slots s ON s.id = b.slot_id
+       JOIN kitchens k ON k.id = s.kitchen_id
        WHERE b.id = $1`,
       [booking_id]
     );
@@ -130,12 +133,13 @@ router.post('/', verifyToken, requireRole('chef'), validateUUID('booking_id'), a
 
     const cleanTitle = sanitizeText(title, 120);
     const cleanMenu  = sanitizeText(menu_description, 2000);
+    const isPrivate  = Boolean(bRows[0].is_private || req.body.is_private);
 
     const { rows } = await pool.query(
-      `INSERT INTO events (booking_id, title, menu_description, ticket_price, capacity, starts_at, verification_status)
-       VALUES ($1, $2, $3, $4, $5, $6, 'pending')
+      `INSERT INTO events (booking_id, title, menu_description, ticket_price, capacity, starts_at, is_private, verification_status)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, 'pending')
        RETURNING *`,
-      [booking_id, cleanTitle, cleanMenu, price, cap, startsAt]
+      [booking_id, cleanTitle, cleanMenu, price, cap, startsAt, isPrivate]
     );
     return res.status(201).json({ event: rows[0] });
 

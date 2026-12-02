@@ -131,13 +131,14 @@ app.use('/api/tickets',    ticketLimiter);
 app.use('/api',            apiLimiter);
 
 // ── Routes ────────────────────────────────────────────────────────────────────
-app.use('/api',          require('./routes/auth'));
-app.use('/api/kitchens', require('./routes/kitchens'));
-app.use('/api/slots',    require('./routes/slots'));
-app.use('/api/bookings', require('./routes/bookings'));
-app.use('/api/events',   require('./routes/events'));
-app.use('/api/tickets',  require('./routes/tickets'));
-app.use('/api/admin',    require('./routes/admin'));
+app.use('/api',                  require('./routes/auth'));
+app.use('/api/kitchens',         require('./routes/kitchens'));
+app.use('/api/slots',            require('./routes/slots'));
+app.use('/api/bookings',         require('./routes/bookings'));
+app.use('/api/events',           require('./routes/events'));
+app.use('/api/tickets',          require('./routes/tickets'));
+app.use('/api/private-requests', require('./routes/private-requests'));
+app.use('/api/admin',            require('./routes/admin'));
 
 // ── Health check ──────────────────────────────────────────────────────────────
 app.get('/health', (_req, res) => res.json({ status: 'ok', secure: true }));

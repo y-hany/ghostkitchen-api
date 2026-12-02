@@ -69,9 +69,9 @@ router.post('/', verifyToken, requireRole('attendee', 'chef', 'host'), validateU
 
     await client.query('BEGIN');
 
-    // Event must exist, be verified, and its booking must be approved (FOR UPDATE lock)
+    // Event must exist, be verified, non-private, and its booking must be approved (FOR UPDATE lock)
     const { rows: evRows } = await client.query(
-      `SELECT e.id, e.capacity, e.ticket_price, e.starts_at, e.verification_status,
+      `SELECT e.id, e.capacity, e.ticket_price, e.starts_at, e.verification_status, e.is_private,
               b.status AS booking_status, b.chef_id
        FROM events e
        JOIN bookings b ON b.id = e.booking_id
@@ -84,6 +84,10 @@ router.post('/', verifyToken, requireRole('attendee', 'chef', 'host'), validateU
       return res.status(404).json({ error: 'Event not found.' });
     }
     const ev = evRows[0];
+    if (ev.is_private) {
+      await client.query('ROLLBACK');
+      return res.status(403).json({ error: 'This is a private dinner and is not open for public ticket reservations.' });
+    }
     if (ev.verification_status !== 'verified') {
       await client.query('ROLLBACK');
       return res.status(400).json({ error: 'This supper club has not been approved by platform administration.' });
@@ -156,7 +160,5 @@ router.patch('/:id/checkin', verifyToken, validateUUID(), async (req, res) => {
     return res.status(500).json({ error: 'Could not update door check-in.' });
   }
 });
-
-module.exports = router;
 
 module.exports = router;

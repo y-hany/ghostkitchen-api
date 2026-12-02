@@ -27,6 +27,7 @@ CREATE TABLE IF NOT EXISTS kitchens (
   license_info text NOT NULL,
   hourly_rate numeric(10, 2) NOT NULL CHECK (hourly_rate > 0),
   equipment text[] NOT NULL DEFAULT '{}',
+  is_private boolean NOT NULL DEFAULT false,
   verification_status text NOT NULL DEFAULT 'pending' CHECK (verification_status IN ('pending', 'verified', 'rejected')),
   verified_by uuid REFERENCES users(id) ON DELETE SET NULL,
   verified_at timestamptz,
@@ -36,6 +37,7 @@ CREATE TABLE IF NOT EXISTS kitchens (
 CREATE INDEX IF NOT EXISTS kitchens_equipment_gin ON kitchens USING gin (equipment);
 CREATE INDEX IF NOT EXISTS kitchens_verification_status_idx ON kitchens (verification_status);
 CREATE INDEX IF NOT EXISTS kitchens_host_id_idx ON kitchens (host_id);
+CREATE INDEX IF NOT EXISTS kitchens_is_private_idx ON kitchens (is_private);
 
 -- 3. Slots
 CREATE TABLE IF NOT EXISTS slots (
@@ -75,9 +77,14 @@ CREATE TABLE IF NOT EXISTS events (
   ticket_price numeric(10, 2) NOT NULL CHECK (ticket_price >= 0),
   capacity integer NOT NULL CHECK (capacity > 0),
   starts_at timestamptz,
+  is_private boolean NOT NULL DEFAULT false,
+  verification_status text NOT NULL DEFAULT 'pending' CHECK (verification_status IN ('pending', 'verified', 'rejected')),
+  verified_by uuid REFERENCES users(id) ON DELETE SET NULL,
+  verified_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
+CREATE INDEX IF NOT EXISTS events_is_private_idx ON events (is_private);
 
 CREATE OR REPLACE FUNCTION events_booking_not_declined() RETURNS trigger AS $$
 DECLARE s text;
@@ -157,6 +164,34 @@ CREATE TRIGGER trg_bookings_updated_at BEFORE UPDATE ON bookings FOR EACH ROW EX
 
 DROP TRIGGER IF EXISTS trg_events_updated_at ON events;
 CREATE TRIGGER trg_events_updated_at BEFORE UPDATE ON events FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- 8. Home / Private Chef Requests
+CREATE TABLE IF NOT EXISTS home_chef_requests (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  request_no integer GENERATED ALWAYS AS IDENTITY (START WITH 1001),
+  diner_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  chef_id uuid REFERENCES users(id) ON DELETE SET NULL,
+  kitchen_id uuid REFERENCES kitchens(id) ON DELETE SET NULL,
+  event_date timestamptz NOT NULL,
+  guest_count integer NOT NULL CHECK (guest_count > 0),
+  district text NOT NULL,
+  address text NOT NULL,
+  cuisine_preference text NOT NULL,
+  dietary_notes text,
+  budget_offer numeric(10, 2),
+  status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'accepted', 'ingredients_sent', 'declined', 'completed')),
+  ingredients_list text,
+  prep_instructions text,
+  chef_notes text,
+  responded_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS home_chef_requests_diner_idx ON home_chef_requests (diner_id);
+CREATE INDEX IF NOT EXISTS home_chef_requests_chef_idx ON home_chef_requests (chef_id);
+
+DROP TRIGGER IF EXISTS trg_home_chef_requests_updated_at ON home_chef_requests;
+CREATE TRIGGER trg_home_chef_requests_updated_at BEFORE UPDATE ON home_chef_requests FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
 COMMIT;
 `;

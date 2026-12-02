@@ -180,6 +180,7 @@ function initSession() {
     bookings: [],
     events: [],
     tickets: [],
+    privateRequests: [],
     stats: null
   };
 }
@@ -1619,17 +1620,24 @@ async function renderChefView() {
     <h2>My Kitchen Slot Bookings</h2>
     <div id="chefBookingsFeed">${skeletonCards(2)}</div>
 
-    <h2>My Published Pop-up Dinners</h2>
+    <div class="host-feed-header" style="margin-top:32px">
+      <h2 style="margin:0">Private Home &amp; Dinner Chef Requests</h2>
+    </div>
+    <div id="chefPrivateRequestsFeed">${skeletonCards(1)}</div>
+
+    <h2 style="margin-top:32px">My Published Pop-up Dinners</h2>
     <div id="chefEventsFeed">${skeletonCards(1)}</div>
   `;
 
   try {
-    var [bData, evData] = await Promise.all([
+    var [bData, evData, prData] = await Promise.all([
       api('GET', '/bookings').catch(() => ({ bookings: [] })),
-      api('GET', '/events/mine').catch(() => ({ events: [] }))
+      api('GET', '/events/mine').catch(() => ({ events: [] })),
+      api('GET', '/private-requests').catch(() => ({ requests: [] }))
     ]);
     S.bookings = bData.bookings || [];
     S.events = evData.events || [];
+    S.privateRequests = prData.requests || [];
 
     var pCount = S.bookings.filter(b => b.status === 'pending').length;
     var aCount = S.bookings.filter(b => b.status === 'approved').length;
@@ -1652,6 +1660,46 @@ async function renderChefView() {
       `;
     } else {
       bf.innerHTML = S.bookings.map(b => bCard(b, false)).join('');
+    }
+
+    var prf = $1('#chefPrivateRequestsFeed');
+    if (prf) {
+      if (!S.privateRequests.length) {
+        prf.innerHTML = `
+          <div class="card empty" style="text-align:center;padding:28px 20px">
+            <p class="muted">No private home or dinner requests from hosts right now.</p>
+          </div>
+        `;
+      } else {
+        prf.innerHTML = S.privateRequests.map(r => {
+          var statusBadge = r.status === 'pending'
+            ? B('pending', 'Open Request')
+            : r.status === 'accepted'
+            ? B('approved', 'Accepted by You')
+            : B('approved', r.status.toUpperCase());
+          return `
+            <div class="card">
+              <div class="row" style="align-items:flex-start">
+                <div>
+                  <b class="kt" style="font-size:17px">Private Dinner #${r.request_no || r.id.slice(0, 6)} · ${esc(r.cuisine_preference)}</b>
+                  <div class="muted" style="margin:4px 0 0;font-size:13px">${ICONS.pin} ${esc(r.district)}${r.status !== 'pending' ? ' — ' + esc(r.address) : ' (Exact address unlocked on accept)'}</div>
+                </div>
+                ${statusBadge}
+              </div>
+              <div class="muted" style="margin:10px 0 6px;font-size:13px">
+                ${ICONS.cal} <b>${fmtDt(r.event_date)}</b> · Guests: <b>${r.guest_count}</b>
+                ${r.budget_offer ? ' · Budget: <b>' + fmt(r.budget_offer) + '</b>' : ''}
+              </div>
+              ${r.kitchen_name ? `<div class="muted" style="font-size:12.5px">Venue: <b>${esc(r.kitchen_name)}</b> (Private Kitchen)</div>` : ''}
+              ${r.dietary_notes ? `<div class="muted" style="font-size:12.5px;margin-top:4px">Dietary / Notes: ${esc(r.dietary_notes)}</div>` : ''}
+              <div class="row act" style="margin-top:12px;gap:8px">
+                ${r.status === 'pending' ? `<button class="nav-cta" data-act="accept-private-request" data-id="${r.id}" style="background:#10b981;border-color:#10b981;color:#fff;font-weight:700">🍳 Accept Private Dinner</button>` : ''}
+                ${r.status === 'accepted' ? `<button class="ghost" data-act="complete-private-request" data-id="${r.id}">✓ Mark Dinner Completed</button>` : ''}
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
     }
 
     var ef = $1('#chefEventsFeed');
@@ -1719,7 +1767,8 @@ async function renderHostView() {
         <h1>Kitchen Host Hub</h1>
         <p class="sub">Signed in as <b>${esc(me())}</b>. Manage commercial listings, shift availability, and chef booking requests.</p>
       </div>
-      <div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="btn-primary-action" data-act="modal-private-request" style="background:var(--accent);color:#fff">👨‍🍳 Request Private Chef</button>
         <button class="btn-primary-action" data-act="modal-slot">+ Add Shift Slot</button>
       </div>
     </div>
@@ -1727,6 +1776,12 @@ async function renderHostView() {
     <div id="hostStats"></div>
 
     <div class="host-feed-header">
+      <h2 style="margin:0">Private Chef Requests (Home &amp; Private Dinners)</h2>
+      <button class="btn-slot-shortcut" data-act="modal-private-request">+ New Chef Request</button>
+    </div>
+    <div id="hostPrivateRequestsFeed">${skeletonCards(1)}</div>
+
+    <div class="host-feed-header" style="margin-top:36px">
       <h2 style="margin:0">Incoming Booking Requests</h2>
       <div class="host-filter-tabs" id="hostFilterTabs">
         <button class="host-tab-btn on" data-act="filter-host-requests" data-tab="pending">Pending</button>
@@ -1743,15 +1798,17 @@ async function renderHostView() {
   `;
 
   try {
-    var [bData, kData, sData] = await Promise.all([
+    var [bData, kData, sData, prData] = await Promise.all([
       api('GET', '/bookings').catch(() => ({ bookings: [] })),
       api('GET', '/kitchens/mine').catch(() => api('GET', '/kitchens')).catch(() => ({ kitchens: [] })),
-      api('GET', '/slots').catch(() => ({ slots: [] }))
+      api('GET', '/slots').catch(() => ({ slots: [] })),
+      api('GET', '/private-requests').catch(() => ({ requests: [] }))
     ]);
     S.bookings = bData.bookings || [];
     var hostId = S.session ? S.session.id : null;
     S.kitchens = (kData.kitchens || []).filter(k => !hostId || !k.host_id || k.host_id === hostId);
     S.slots = sData.slots || [];
+    S.privateRequests = prData.requests || [];
 
     var pCount = S.bookings.filter(b => b.status === 'pending').length;
     var aCount = S.bookings.filter(b => b.status === 'approved').length;
@@ -1775,6 +1832,47 @@ async function renderHostView() {
     `;
 
     renderHostRequestsFeed();
+
+    var hprf = $1('#hostPrivateRequestsFeed');
+    if (hprf) {
+      if (!S.privateRequests.length) {
+        hprf.innerHTML = `
+          <div class="card empty" style="text-align:center;padding:28px 20px">
+            <p class="muted">No private chef requests yet. Create a private kitchen or request a chef to cook at your home or private dinner (never shown to normal diners).</p>
+            <button class="nav-cta" data-act="modal-private-request" style="margin-top:10px">👨‍🍳 Request a Private Chef</button>
+          </div>
+        `;
+      } else {
+        hprf.innerHTML = S.privateRequests.map(r => {
+          var badge = r.status === 'pending'
+            ? B('pending', 'Awaiting Chef')
+            : r.status === 'accepted'
+            ? B('approved', 'Chef Accepted: ' + (r.chef_name || 'Chef'))
+            : B('approved', r.status.toUpperCase());
+          return `
+            <div class="card">
+              <div class="row" style="align-items:flex-start">
+                <div>
+                  <b class="kt" style="font-size:17px">Private Dinner #${r.request_no || r.id.slice(0, 6)} · ${esc(r.cuisine_preference)}</b>
+                  <div class="muted" style="margin:4px 0 0;font-size:13px">${ICONS.pin} ${esc(r.address)} (${esc(r.district)})</div>
+                </div>
+                ${badge}
+              </div>
+              <div class="muted" style="margin:8px 0;font-size:13px">
+                ${ICONS.cal} <b>${fmtDt(r.event_date)}</b> · Guests: <b>${r.guest_count}</b>
+                ${r.budget_offer ? ' · Budget: <b>' + fmt(r.budget_offer) + '</b>' : ''}
+              </div>
+              ${r.kitchen_name ? `<div class="muted" style="font-size:12.5px">🔒 Private Kitchen: <b>${esc(r.kitchen_name)}</b></div>` : ''}
+              ${r.dietary_notes ? `<div class="muted" style="font-size:12.5px;margin-top:4px">Notes: ${esc(r.dietary_notes)}</div>` : ''}
+              <div class="row act" style="margin-top:12px;gap:8px">
+                ${r.status === 'pending' ? `<button class="bad" data-act="cancel-private-request" data-id="${r.id}">Cancel Request</button>` : ''}
+                ${r.status === 'accepted' ? `<button class="ghost" data-act="complete-private-request" data-id="${r.id}">✓ Mark Completed</button>` : ''}
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+    }
 
     var kf = $1('#hostKitchensFeed');
     if (!S.kitchens.length) {
@@ -1802,20 +1900,25 @@ async function renderHostView() {
                 <b class="kt" style="font-size:18px">${esc(k.name)}</b>
                 <div class="muted" style="margin:4px 0 0;font-size:13px">${ICONS.pin} ${esc(k.address)}</div>
               </div>
-              <div style="text-align:right">
-                ${B(k.verification_status, k.verification_status === 'verified' ? 'Verified License' : 'Pending Review')}
+              <div style="text-align:right;display:flex;flex-direction:column;gap:4px;align-items:flex-end">
+                ${k.is_private
+                  ? '<span class="badge" style="background:rgba(139,92,246,0.14);color:#7c3aed;border:1px solid rgba(139,92,246,0.3)">🔒 Private · Hidden from Diners</span>'
+                  : B(k.verification_status, k.verification_status === 'verified' ? 'Verified License' : 'Pending Review')}
               </div>
             </div>
             <div class="muted" style="margin:8px 0;font-size:13px">
-              Rate: <b>${fmt(k.hourly_rate)} / hr</b> · License: <b>${licStr}</b>
+              ${k.is_private ? 'Type: <b>Private Home / Dinner Venue</b>' : `Rate: <b>${fmt(k.hourly_rate)} / hr</b> · License: <b>${licStr}</b>`}
             </div>
             <div class="host-kitchen-actions">
               <div style="display:flex;gap:8px;align-items:center">
-                <span class="badge ${slotBadgeClass}">${slotBadgeText}</span>
-                ${openCount === 0 ? '<span class="muted" style="font-size:12px">Add availability so chefs can book shifts</span>' : ''}
+                ${k.is_private
+                  ? '<span class="muted" style="font-size:12px">Private venue — only visible to you &amp; invited chefs</span>'
+                  : `<span class="badge ${slotBadgeClass}">${slotBadgeText}</span>` + (openCount === 0 ? '<span class="muted" style="font-size:12px">Add availability so chefs can book shifts</span>' : '')}
               </div>
               <div style="display:flex;gap:8px">
-                <button class="btn-slot-shortcut" data-act="modal-slot" data-kitchen-id="${k.id}">+ Add Shift Slot</button>
+                ${k.is_private
+                  ? `<button class="btn-slot-shortcut" data-act="modal-private-request" data-kitchen-id="${k.id}">👨‍🍳 Request Chef Here</button>`
+                  : `<button class="btn-slot-shortcut" data-act="modal-slot" data-kitchen-id="${k.id}">+ Add Shift Slot</button>`}
               </div>
             </div>
           </div>
@@ -2569,30 +2672,101 @@ document.addEventListener('click', async e => {
 
   // Open Creation Modals
   if (a === 'modal-kitchen') {
-    openModal('List a Commercial Kitchen', `
+    openModal('List a Kitchen Space', `
       <form class="card" novalidate data-form="kitchen" style="border:none;box-shadow:none;padding:0;margin:0">
-        <label>Kitchen / Studio Name</label>
-        <input name="name" type="text" placeholder="e.g. Nile Artisan Culinary Hub" required>
+        <label>Listing Visibility &amp; Type</label>
+        <div class="seg" style="margin-bottom:14px">
+          <label><input type="radio" name="is_private" value="false" checked><span>🏢 Public Commercial</span></label>
+          <label><input type="radio" name="is_private" value="true"><span>🔒 Private Home / Dinner</span></label>
+        </div>
+        <p id="kitchenPrivacyNote" class="muted" style="font-size:12px;margin:-6px 0 12px">
+          Public commercial kitchens require MOH license verification and appear in the Chef directory.
+        </p>
 
-        <label>Street Address & District</label>
+        <label>Kitchen / Home Venue Name</label>
+        <input name="name" type="text" placeholder="e.g. Nile Artisan Culinary Hub or Layla's Zamalek Home" required>
+
+        <label>Street Address &amp; District</label>
         <input name="address" type="text" placeholder="e.g. 14 Kasr El Aini, Garden City, Cairo" required>
 
-        <div class="grid2">
+        <div class="grid2" id="commercialKitchenFields">
           <div>
             <label>MOH Permit / License</label>
             <input name="license_info" type="text" placeholder="e.g. LIC-9281 · Health Ministry" required>
           </div>
           <div>
             <label>Hourly Rate (EGP)</label>
-            <input name="hourly_rate" type="number" placeholder="320" min="150" required>
+            <input name="hourly_rate" type="number" placeholder="320" min="150" value="300" required>
           </div>
         </div>
 
-        <label>Commercial Equipment (comma separated)</label>
-        <input name="equip" type="text" placeholder="Walk-in chiller, Convection ovens, Gas range">
+        <label>Available Equipment (comma separated)</label>
+        <input name="equip" type="text" placeholder="Gas range, Oven, Prep counter, Walk-in chiller">
 
         <div class="msg err" role="alert" hidden></div>
-        <button type="submit" style="width:100%;margin-top:10px">Submit for License Verification</button>
+        <button type="submit" id="kitchenSubmitBtn" style="width:100%;margin-top:10px">Submit for License Verification</button>
+      </form>
+    `);
+    return;
+  }
+
+  if (a === 'modal-private-request') {
+    var allK = S.kitchens || [];
+    var privK = allK.filter(k => k.is_private);
+    var preKId = b.dataset.kitchenId || (privK[0] ? privK[0].id : '');
+    var preKitchen = allK.find(k => k.id === preKId);
+
+    var d = new Date();
+    d.setDate(d.getDate() + 2);
+    var defDate = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}T19:00`;
+
+    openModal('Request a Private Chef (Home / Private Dinner)', `
+      <form class="card" novalidate data-form="private-request" style="border:none;box-shadow:none;padding:0;margin:0">
+        <p class="muted" style="font-size:12.5px;margin:0 0 12px;padding:8px 10px;background:rgba(139,92,246,0.08);border:1px solid rgba(139,92,246,0.25);border-radius:8px">
+          🔒 <b>Private Listing:</b> This request is visible only to you and verified Guest Chefs — it will <b>never</b> appear to normal diners.
+        </p>
+
+        ${privK.length ? `
+          <label>Select Your Private Kitchen (Optional)</label>
+          <select name="kitchen_id" id="privReqKitchenSelect">
+            <option value="">-- Enter Custom Home / Venue Address --</option>
+            ${privK.map(k => '<option value="' + k.id + '" data-addr="' + esc(k.address) + '"' + (k.id === preKId ? ' selected' : '') + '>🔒 ' + esc(k.name) + '</option>').join('')}
+          </select>
+        ` : '<input type="hidden" name="kitchen_id" value="">'}
+
+        <div class="grid2">
+          <div>
+            <label>Dinner Date &amp; Time</label>
+            <input name="event_date" type="datetime-local" value="${defDate}" required>
+          </div>
+          <div>
+            <label>Number of Guests</label>
+            <input name="guest_count" type="number" value="8" min="1" max="100" required>
+          </div>
+        </div>
+
+        <div class="grid2">
+          <div>
+            <label>District</label>
+            <input name="district" type="text" placeholder="e.g. Zamalek, Maadi, New Cairo" value="${preKitchen ? esc((preKitchen.address.split(',').slice(-2, -1)[0] || 'Cairo').trim()) : ''}" required>
+          </div>
+          <div>
+            <label>Budget Offer (EGP, optional)</label>
+            <input name="budget_offer" type="number" placeholder="e.g. 4500" min="200">
+          </div>
+        </div>
+
+        <label>Full Home / Private Venue Address</label>
+        <input name="address" type="text" placeholder="e.g. 12 Brazil St, Apt 4, Zamalek, Cairo" value="${preKitchen ? esc(preKitchen.address) : ''}" required>
+
+        <label>Cuisine &amp; Menu Preference</label>
+        <input name="cuisine_preference" type="text" placeholder="e.g. 5-Course Modern Levantine Tasting Menu" required>
+
+        <label>Dietary Notes / Special Instructions (Optional)</label>
+        <textarea name="dietary_notes" rows="2" placeholder="e.g. 2 vegetarian guests, no shellfish, kitchen has 4-burner gas stove"></textarea>
+
+        <div class="msg err" role="alert" hidden></div>
+        <button type="submit" style="width:100%;margin-top:10px">Send Private Chef Request</button>
       </form>
     `);
     return;
@@ -2643,6 +2817,47 @@ document.addEventListener('click', async e => {
   if (a === 'filter-host-requests') {
     S.hostBookingTab = b.dataset.tab;
     renderHostRequestsFeed();
+
+    var hprf = $1('#hostPrivateRequestsFeed');
+    if (hprf) {
+      if (!S.privateRequests.length) {
+        hprf.innerHTML = `
+          <div class="card empty" style="text-align:center;padding:28px 20px">
+            <p class="muted">No private chef requests yet. Create a private kitchen or request a chef to cook at your home or private dinner (never shown to normal diners).</p>
+            <button class="nav-cta" data-act="modal-private-request" style="margin-top:10px">👨‍🍳 Request a Private Chef</button>
+          </div>
+        `;
+      } else {
+        hprf.innerHTML = S.privateRequests.map(r => {
+          var badge = r.status === 'pending'
+            ? B('pending', 'Awaiting Chef')
+            : r.status === 'accepted'
+            ? B('approved', 'Chef Accepted: ' + (r.chef_name || 'Chef'))
+            : B('approved', r.status.toUpperCase());
+          return `
+            <div class="card">
+              <div class="row" style="align-items:flex-start">
+                <div>
+                  <b class="kt" style="font-size:17px">Private Dinner #${r.request_no || r.id.slice(0, 6)} · ${esc(r.cuisine_preference)}</b>
+                  <div class="muted" style="margin:4px 0 0;font-size:13px">${ICONS.pin} ${esc(r.address)} (${esc(r.district)})</div>
+                </div>
+                ${badge}
+              </div>
+              <div class="muted" style="margin:8px 0;font-size:13px">
+                ${ICONS.cal} <b>${fmtDt(r.event_date)}</b> · Guests: <b>${r.guest_count}</b>
+                ${r.budget_offer ? ' · Budget: <b>' + fmt(r.budget_offer) + '</b>' : ''}
+              </div>
+              ${r.kitchen_name ? `<div class="muted" style="font-size:12.5px">🔒 Private Kitchen: <b>${esc(r.kitchen_name)}</b></div>` : ''}
+              ${r.dietary_notes ? `<div class="muted" style="font-size:12.5px;margin-top:4px">Notes: ${esc(r.dietary_notes)}</div>` : ''}
+              <div class="row act" style="margin-top:12px;gap:8px">
+                ${r.status === 'pending' ? `<button class="bad" data-act="cancel-private-request" data-id="${r.id}">Cancel Request</button>` : ''}
+                ${r.status === 'accepted' ? `<button class="ghost" data-act="complete-private-request" data-id="${r.id}">✓ Mark Completed</button>` : ''}
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+    }
     return;
   }
 
@@ -2742,6 +2957,18 @@ document.addEventListener('click', async e => {
       } catch (err) {
         toast('Quick approve error: ' + err.message);
       }
+    } else if (a === 'accept-private-request' && role() === 'chef') {
+      await api('PATCH', '/private-requests/' + id + '/accept', {});
+      toast('Private dinner accepted! Full venue address is now unlocked.');
+      route();
+    } else if (a === 'complete-private-request') {
+      await api('PATCH', '/private-requests/' + id + '/complete', {});
+      toast('Private dinner marked as completed!');
+      route();
+    } else if (a === 'cancel-private-request' && role() === 'host') {
+      await api('DELETE', '/private-requests/' + id);
+      toast('Private chef request cancelled.');
+      route();
     } else if (a === 'quick-verify-kitchen') {
       try {
         toast('Verifying kitchen license via admin credentials...');
@@ -2800,21 +3027,50 @@ document.addEventListener('submit', async e => {
       await registerUser(v('name'), v('email'), v('password'), r);
     }
     else if (t === 'kitchen') {
+      var isPriv = f.querySelector('input[name="is_private"]:checked')?.value === 'true';
       if (!v('name') || v('name').length < 4) return fail(f, 'Kitchen name must be at least 4 characters.', x.name);
       if (!v('address') || v('address').length < 8) return fail(f, 'Full street address and district required (min 8 chars).', x.address);
-      if (!v('license_info') || v('license_info').length < 4) return fail(f, 'MOH License/permit must be at least 4 characters.', x.license_info);
-      if (!(+x.hourly_rate.value >= 150)) return fail(f, 'Hourly rate must be at least 150 EGP for commercial facilities.', x.hourly_rate);
+      if (!isPriv) {
+        if (!v('license_info') || v('license_info').length < 4) return fail(f, 'MOH License/permit must be at least 4 characters.', x.license_info);
+        if (!(+x.hourly_rate.value >= 150)) return fail(f, 'Hourly rate must be at least 150 EGP for commercial facilities.', x.hourly_rate);
+      }
 
       var equipArr = v('equip') ? v('equip').split(',').map(s => s.trim()).filter(Boolean) : [];
       await api('POST', '/kitchens', {
         name: v('name'),
         address: v('address'),
-        hourly_rate: +x.hourly_rate.value,
-        license_info: v('license_info'),
-        equipment: equipArr
+        hourly_rate: isPriv ? (+x.hourly_rate.value || 250) : +x.hourly_rate.value,
+        license_info: isPriv ? (v('license_info') || 'Private Residence / Home Kitchen') : v('license_info'),
+        equipment: equipArr,
+        is_private: isPriv
       });
       closeModal();
-      toast('Kitchen submitted! Awaiting administrator license verification before public listing.');
+      toast(isPriv
+        ? 'Private kitchen created! Hidden from normal diners and ready for chef requests.'
+        : 'Kitchen submitted! Awaiting administrator license verification before public listing.');
+      route();
+    }
+    else if (t === 'private-request') {
+      if (!x.event_date.value) return fail(f, 'Choose a dinner date and time.', x.event_date);
+      var reqDate = new Date(x.event_date.value);
+      if (isNaN(reqDate.getTime()) || reqDate <= new Date()) return fail(f, 'Dinner date must be in the future.', x.event_date);
+      if (!(+x.guest_count.value >= 1)) return fail(f, 'Guest count must be at least 1.', x.guest_count);
+      if (!v('district') || v('district').length < 2) return fail(f, 'District is required.', x.district);
+      if (!v('address') || v('address').length < 6) return fail(f, 'Full address is required (min 6 chars).', x.address);
+      if (!v('cuisine_preference') || v('cuisine_preference').length < 3) return fail(f, 'Cuisine preference is required.', x.cuisine_preference);
+
+      await api('POST', '/private-requests', {
+        kitchen_id: x.kitchen_id && x.kitchen_id.value ? x.kitchen_id.value : null,
+        event_date: reqDate.toISOString(),
+        guest_count: parseInt(x.guest_count.value, 10),
+        district: v('district'),
+        address: v('address'),
+        cuisine_preference: v('cuisine_preference'),
+        dietary_notes: v('dietary_notes') || null,
+        budget_offer: x.budget_offer && x.budget_offer.value ? +x.budget_offer.value : null
+      });
+      closeModal();
+      toast('Private chef request sent! Guest chefs can now accept your dinner.');
       route();
     }
     else if (t === 'slot') {
@@ -2926,6 +3182,28 @@ document.addEventListener('change', e => {
     S.equipFilter = e.target.value;
     renderFilteredKitchens();
     updateKitchenFiltersUI();
+  } else if (e.target.name === 'is_private') {
+    var isPriv = e.target.value === 'true';
+    var commFields = $1('#commercialKitchenFields');
+    var note = $1('#kitchenPrivacyNote');
+    var subBtn = $1('#kitchenSubmitBtn');
+    if (commFields) commFields.style.display = isPriv ? 'none' : '';
+    if (note) {
+      note.textContent = isPriv
+        ? 'Private home/dinner kitchens are hidden from normal diners and ready immediately for requesting a private chef.'
+        : 'Public commercial kitchens require MOH license verification and appear in the Chef directory.';
+    }
+    if (subBtn) subBtn.textContent = isPriv ? 'Create Private Kitchen' : 'Submit for License Verification';
+  } else if (e.target.id === 'privReqKitchenSelect') {
+    var opt = e.target.selectedOptions && e.target.selectedOptions[0];
+    var f = e.target.form;
+    if (opt && opt.dataset.addr && f) {
+      f.address.value = opt.dataset.addr;
+      var parts = opt.dataset.addr.split(',');
+      if (parts.length > 1) {
+        f.district.value = (parts[parts.length - 2] || parts[parts.length - 1] || '').trim();
+      }
+    }
   }
 });
 
