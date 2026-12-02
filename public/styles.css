@@ -3584,19 +3584,20 @@ button, .btn, a, input, select, textarea {
   touch-action: manipulation;
 }
 
-/* Staggered entrance for view children */
+/* Staggered entrance for view children — intentionally visible */
 #appView > *:not([hidden]) {
-  animation: pageEnter .34s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: pageEnter .55s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
-#appView > *:nth-child(1) { animation-delay: .02s; }
-#appView > *:nth-child(2) { animation-delay: .06s; }
-#appView > *:nth-child(3) { animation-delay: .10s; }
-#appView > *:nth-child(4) { animation-delay: .14s; }
-#appView > *:nth-child(n + 5) { animation-delay: .18s; }
+#appView > *:nth-child(1) { animation-delay: .03s; }
+#appView > *:nth-child(2) { animation-delay: .08s; }
+#appView > *:nth-child(3) { animation-delay: .13s; }
+#appView > *:nth-child(4) { animation-delay: .18s; }
+#appView > *:nth-child(n + 5) { animation-delay: .23s; }
 
 @keyframes pageEnter {
-  from { opacity: 0; transform: translateY(12px) scale(.992); }
-  to   { opacity: 1; transform: translateY(0) scale(1); }
+  0%   { opacity: 0; transform: translateY(26px) scale(.97); filter: blur(4px); }
+  60%  { opacity: 1; transform: translateY(-3px) scale(1.006); filter: blur(0); }
+  100% { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); }
 }
 
 /* Navigation: subtle pop-in + lift on hover */
@@ -3654,10 +3655,10 @@ button, .btn, a, input, select, textarea {
 
 /* Side panel / drawer slides in from the edge */
 .demo-drawer {
-  animation: sidePanelEnter .38s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: sidePanelEnter .55s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 @keyframes sidePanelEnter {
-  from { opacity: 0; transform: translateX(24px) scale(.98); }
+  from { opacity: 0; transform: translateX(34px) scale(.98); }
   to   { opacity: 1; transform: translateX(0) scale(1); }
 }
 
@@ -3678,7 +3679,7 @@ button, .btn, a, input, select, textarea {
 }
 @media (hover: hover) and (pointer: fine) {
   .card.lift:hover {
-    transform: translateY(-4px);
+    transform: translateY(-6px) scale(1.004);
     box-shadow: var(--sh-lg);
   }
 }
@@ -3701,13 +3702,13 @@ button, .btn, a, input, select, textarea {
     overflow-x: hidden;
   }
   #appView > *:not([hidden]) {
-    animation-duration: .28s;
+    animation-duration: .45s;
   }
   button, .btn, .nav-cta, .logout-btn, .role-chip, .theme-btn {
     min-height: 44px;
   }
   .mobile-bottom-nav {
-    animation: bottomNavEnter .34s cubic-bezier(0.16, 1, 0.3, 1) both;
+    animation: bottomNavEnter .5s cubic-bezier(0.16, 1, 0.3, 1) both;
     padding-left: calc(6px + env(safe-area-inset-left, 0px)) !important;
     padding-right: calc(6px + env(safe-area-inset-right, 0px)) !important;
     padding-bottom: calc(6px + env(safe-area-inset-bottom, 0px)) !important;
