@@ -7,6 +7,7 @@ const cors      = require('cors');
 const helmet    = require('helmet');
 const rateLimit = require('express-rate-limit');
 const path      = require('path');
+const pool      = require('./db/pool');
 
 const app = express();
 
@@ -142,8 +143,16 @@ app.use('/api/tickets',          require('./routes/tickets'));
 app.use('/api/private-requests', require('./routes/private-requests'));
 app.use('/api/admin',            require('./routes/admin'));
 
-// ── Health check ──────────────────────────────────────────────────────────────
-app.get('/health', (_req, res) => res.json({ status: 'ok', secure: true }));
+// ── Health check: verifies live database connectivity ──────────────────────────
+app.get('/health', async (_req, res) => {
+  try {
+    await pool.query('SELECT 1');
+    return res.json({ status: 'ok', secure: true, database: 'connected' });
+  } catch (err) {
+    console.error('Health check database error:', err.message);
+    return res.status(503).json({ status: 'degraded', secure: true, database: 'unavailable' });
+  }
+});
 
 // ── Fallback handler ─────────────────────────────────────────────────────────
 app.use((req, res) => {

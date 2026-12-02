@@ -42,7 +42,7 @@ var EVENT_PHOTOS = [
 var S, flash = null;
 var $ = (s, r) => [].slice.call((r || document).querySelectorAll(s)), $1 = (s, r) => (r || document).querySelector(s);
 var $$ = s => [].slice.call(document.querySelectorAll(s));
-var fmt = n => Number(n || 0).toLocaleString('en-US') + ' EGP';
+var fmt = n => { var v = Number(n || 0); return (Number.isFinite(v) ? v : 0).toLocaleString('en-US') + ' EGP'; };
 var esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 var by = (a, id) => a.filter(x => x.id === id)[0];
 
@@ -104,6 +104,7 @@ function setTheme(t) {
   if (btn) {
     btn.innerHTML = t === 'dark' ? ICONS.sun : ICONS.moon;
     btn.setAttribute('title', t === 'dark' ? 'Switch to light mode' : 'Switch to dark mode');
+    btn.setAttribute('aria-pressed', t === 'dark' ? 'true' : 'false');
   }
 }
 
@@ -126,11 +127,14 @@ async function api(method, path, body) {
   var headers = { 'Content-Type': 'application/json' };
   if (token) headers['Authorization'] = 'Bearer ' + token;
   try {
-    var res = await fetch(API + path, {
+    var fetchOptions = {
       method: method,
       headers: headers,
       body: body ? JSON.stringify(body) : undefined
-    });
+    };
+    // Never serve stale database data from the browser cache for API reads.
+    if (method === 'GET') fetchOptions.cache = 'no-store';
+    var res = await fetch(API + path, fetchOptions);
     var data = await res.json().catch(() => ({}));
     if (res.status === 401) {
       var isAuthEndpoint = path === '/login' || path === '/register' || path === '/demo-login';
@@ -253,13 +257,14 @@ function toggleSaved(type, id) {
 function formatCountdown(dateStr) {
   if (!dateStr) return '';
   var target = new Date(dateStr);
+  if (isNaN(target.getTime())) return 'Date TBD';
   var now = new Date();
   var diffMs = target - now;
   if (diffMs <= 0) return 'Happening now';
   var diffHours = Math.floor(diffMs / 36e5);
   var diffDays = Math.floor(diffHours / 24);
   if (diffDays === 0) {
-    return diffHours <= 1 ? 'Starts in < 1 hr' : `Starts in ${diffHours} hrs`;
+    return diffHours <= 1 ? 'Starts in 1 hr or less' : `Starts in ${diffHours} hrs`;
   }
   if (diffDays === 1) {
     return `Tomorrow at ${target.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`;
@@ -268,6 +273,7 @@ function formatCountdown(dateStr) {
 }
 
 function animateStats() {
+  if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   $$('.stat b, .bn-g b').forEach(el => {
     var raw = el.textContent.trim().replace(/,/g, '');
     var target = parseInt(raw, 10);
@@ -297,6 +303,8 @@ function B(st, txt){
 function fmtSlot(s) {
   if (!s.start_time) return 'Shift details';
   var a = new Date(s.start_time), z = new Date(s.end_time || s.start_time);
+  if (isNaN(a.getTime())) return 'Shift details';
+  if (isNaN(z.getTime())) z = a;
   var day = a.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
   var from = a.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
   var to = z.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
@@ -314,7 +322,11 @@ function fmtDt(iso) {
 
 function slotHours(s) {
   if (!s.start_time || !s.end_time) return 4;
-  return Math.max(1, Math.round((new Date(s.end_time) - new Date(s.start_time)) / 36e5));
+  var start = new Date(s.start_time), end = new Date(s.end_time);
+  if (isNaN(start.getTime()) || isNaN(end.getTime())) return 4;
+  var hours = (end - start) / 36e5;
+  if (!Number.isFinite(hours)) return 4;
+  return Math.max(1, Math.round(hours));
 }
 
 function hashPhoto(str, list) {
@@ -809,7 +821,7 @@ async function renderEventsView() {
     </div>
 
     <div id="chefEventsNotice"></div>
-    <div id="eventGrid">${skeletonCards(2)}</div>
+    <div id="eventGrid" role="status" aria-live="polite" aria-busy="true">${skeletonCards(2)}</div>
   `;
 
   updateDinerFiltersUI();
@@ -852,6 +864,7 @@ function updateDinerFiltersUI() {
 function renderFilteredEvents() {
   var grid = $1('#eventGrid');
   if (!grid) return;
+  grid.setAttribute('aria-busy', 'false');
 
   var noticeEl = $1('#chefEventsNotice');
   if (noticeEl) {
@@ -932,10 +945,10 @@ function renderFilteredEvents() {
   }
 
   grid.innerHTML = filtered.map((ev, idx) => {
-    var left = ev.seats_left != null ? ev.seats_left : ev.capacity;
-    var total = ev.capacity || 20;
-    var sold = total - left;
-    var pct = Math.max(0, Math.min(100, Math.round((sold / total) * 100)));
+    var left = Math.max(0, Number(ev.seats_left != null ? ev.seats_left : ev.capacity || 0) || 0);
+    var total = Math.max(0, Number(ev.capacity || 0) || 0);
+    var sold = Math.max(0, total - left);
+    var pct = total > 0 ? Math.max(0, Math.min(100, Math.round((sold / total) * 100))) : 0;
     var photo = EVENT_PHOTOS[idx % EVENT_PHOTOS.length];
     var dateStr = (ev.starts_at || ev.start_time) ? new Date(ev.starts_at || ev.start_time).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'Upcoming Date';
     var f = flash && flash.id === ev.id;
@@ -988,11 +1001,11 @@ function renderFilteredEvents() {
     return `
       <div class="card lift">
         <div class="card-media">
-          <button type="button" class="card-bookmark-btn${saved ? ' saved' : ''}" data-act="toggle-save-event" data-id="${ev.id}" title="${saved ? 'Remove from saved' : 'Save supper club'}" aria-label="Save supper club">
+          <button type="button" class="card-bookmark-btn${saved ? ' saved' : ''}" data-act="toggle-save-event" data-id="${ev.id}" title="${saved ? 'Remove from saved' : 'Save supper club'}" aria-label="${saved ? 'Remove from saved' : 'Save supper club'}" aria-pressed="${saved}">
             ${saved ? ICONS.heartFilled : ICONS.heartOutline}
           </button>
           <img class="card-img" src="${photo}" alt="${esc(ev.title)}" loading="lazy">
-          <div class="card-badge-countdown">${ICONS.cal} ${formatCountdown(ev.starts_at || ev.start_time)}</div>
+          <div class="card-badge-countdown">${ICONS.cal} ${esc(formatCountdown(ev.starts_at || ev.start_time))}</div>
           <div class="card-badge-top">${left > 5 ? left + ' seats left' : left > 0 ? 'Only ' + left + ' left' : 'Sold out'}</div>
           <div class="card-badge-bottom">${ICONS.pin} Secret Venue · ${esc(district.trim())}</div>
         </div>
@@ -1031,7 +1044,7 @@ function renderFilteredEvents() {
           <div class="booking-row">
             <div class="stepper-box">
               <button type="button" class="stepper-btn" data-act="step-down" disabled>−</button>
-              <input name="quantity" class="stepper-val" type="number" min="1" max="${left}" value="${left ? '1' : '0'}" readonly>
+              <input name="quantity" class="stepper-val" type="number" min="1" max="${left}" value="${left > 0 ? '1' : '0'}" readonly>
               <button type="button" class="stepper-btn" data-act="step-up" ${left > 1 ? '' : 'disabled'}>+</button>
             </div>
             <button type="submit" class="btn-reserve" ${left ? '' : 'disabled'}>
@@ -1135,8 +1148,8 @@ async function renderKitchensView() {
       <div id="districtChips" class="district-chips"></div>
     </div>
 
-    <p class="muted" id="count" style="font-size:13.5px;font-weight:600;margin:12px 0 14px"></p>
-    <div id="kitchenList">${skeletonCards(2)}</div>
+    <p class="muted" id="count" role="status" aria-live="polite" style="font-size:13.5px;font-weight:600;margin:12px 0 14px"></p>
+    <div id="kitchenList" role="status" aria-live="polite" aria-busy="true">${skeletonCards(2)}</div>
   `;
 
   updateKitchenFiltersUI();
@@ -1180,6 +1193,8 @@ function updateKitchenFiltersUI() {
 
 function renderFilteredKitchens() {
   var list = S.kitchens || [];
+  var klForA11y = $1('#kitchenList');
+  if (klForA11y) klForA11y.setAttribute('aria-busy', 'false');
   var q = (S.searchQuery || '').trim().toLowerCase();
 
   var filtered = list.filter(function(k) {
@@ -1257,7 +1272,7 @@ function renderFilteredKitchens() {
     return `
       <div class="card lift">
         <div class="card-media">
-          <button type="button" class="card-bookmark-btn${saved ? ' saved' : ''}" data-act="toggle-save-kitchen" data-id="${k.id}" title="${saved ? 'Remove from saved' : 'Save kitchen'}" aria-label="Save kitchen space">
+          <button type="button" class="card-bookmark-btn${saved ? ' saved' : ''}" data-act="toggle-save-kitchen" data-id="${k.id}" title="${saved ? 'Remove from saved' : 'Save kitchen'}" aria-label="${saved ? 'Remove from saved' : 'Save kitchen space'}" aria-pressed="${saved}">
             ${saved ? ICONS.heartFilled : ICONS.heartOutline}
           </button>
           <img class="card-img" src="${photo}" alt="${esc(k.name)}" loading="lazy">
