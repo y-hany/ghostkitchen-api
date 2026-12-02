@@ -303,6 +303,15 @@ function fmtSlot(s) {
   return day + ' · ' + from + '–' + to;
 }
 
+function fmtDt(iso) {
+  if (!iso) return 'Date TBD';
+  var d = new Date(iso);
+  if (isNaN(d.getTime())) return 'Date TBD';
+  var day = d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+  var tm  = d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+  return day + ' · ' + tm;
+}
+
 function slotHours(s) {
   if (!s.start_time || !s.end_time) return 4;
   return Math.max(1, Math.round((new Date(s.end_time) - new Date(s.start_time)) / 36e5));
