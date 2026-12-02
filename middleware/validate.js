@@ -13,7 +13,7 @@ function validateUUID(...paramNames) {
   const fields = paramNames.length ? paramNames : ['id'];
   return (req, res, next) => {
     for (const field of fields) {
-      const val = req.params[field] || req.query[field] || req.body[field];
+      const val = req.params[field] || req.query[field] || (req.body || {})[field];
       if (val !== undefined && val !== null && !isValidUUID(val)) {
         return res.status(400).json({
           error: `Invalid identifier format for '${field}'. Must be a valid UUID.`

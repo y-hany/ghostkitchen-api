@@ -110,9 +110,16 @@ CREATE TABLE IF NOT EXISTS tickets (
   quantity integer NOT NULL CHECK (quantity > 0),
   unit_price numeric(10, 2) NOT NULL CHECK (unit_price >= 0),
   total_price numeric(12, 2) GENERATED ALWAYS AS (quantity * unit_price) STORED,
-  created_at timestamptz NOT NULL DEFAULT now()
+  created_at timestamptz NOT NULL DEFAULT now(),
+  dietary_notes text,
+  checked_in boolean NOT NULL DEFAULT false,
+  checked_in_at timestamptz
 );
 CREATE UNIQUE INDEX IF NOT EXISTS tickets_ref_no_key ON tickets (ref_no);
+-- Ensure columns referenced by the API exist on pre-existing tables
+ALTER TABLE tickets ADD COLUMN IF NOT EXISTS dietary_notes text;
+ALTER TABLE tickets ADD COLUMN IF NOT EXISTS checked_in boolean NOT NULL DEFAULT false;
+ALTER TABLE tickets ADD COLUMN IF NOT EXISTS checked_in_at timestamptz;
 CREATE INDEX IF NOT EXISTS tickets_event_id_idx ON tickets (event_id);
 CREATE INDEX IF NOT EXISTS tickets_attendee_idx ON tickets (attendee_id);
 

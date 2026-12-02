@@ -643,7 +643,7 @@ main {
   padding: 24px 20px 96px;
 }
 
-main[data-page]:not([hidden]) {
+#appView:not([hidden]) {
   animation: fadeIn .3s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
@@ -3562,6 +3562,204 @@ details[open] .faq-icon {
   .about-workflow-card,
   .about-simulator-card {
     padding: 16px !important;
+  }
+}
+
+/* ── Gentle motion & polish (works on desktop + phones) ─────────────────────── */
+html { scroll-behavior: smooth; }
+body { min-height: 100dvh; }
+
+::selection {
+  background: color-mix(in srgb, var(--accent) 28%, transparent);
+  color: var(--text);
+}
+
+:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  outline-offset: 3px;
+  border-radius: 6px;
+}
+
+button, .btn, a, input, select, textarea {
+  touch-action: manipulation;
+}
+
+/* Staggered entrance for view children */
+#appView > *:not([hidden]) {
+  animation: pageEnter .34s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+#appView > *:nth-child(1) { animation-delay: .02s; }
+#appView > *:nth-child(2) { animation-delay: .06s; }
+#appView > *:nth-child(3) { animation-delay: .10s; }
+#appView > *:nth-child(4) { animation-delay: .14s; }
+#appView > *:nth-child(n + 5) { animation-delay: .18s; }
+
+@keyframes pageEnter {
+  from { opacity: 0; transform: translateY(12px) scale(.992); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+/* Navigation: subtle pop-in + lift on hover */
+.links a {
+  animation: navItemEnter .28s cubic-bezier(0.16, 1, 0.3, 1) both;
+  transition: transform .18s cubic-bezier(0.16, 1, 0.3, 1),
+              background .18s ease, color .18s ease, box-shadow .18s ease;
+}
+.links a:nth-child(1) { animation-delay: .03s; }
+.links a:nth-child(2) { animation-delay: .06s; }
+.links a:nth-child(3) { animation-delay: .09s; }
+.links a:nth-child(4) { animation-delay: .12s; }
+.links a:nth-child(5) { animation-delay: .15s; }
+
+@keyframes navItemEnter {
+  from { opacity: 0; transform: translateY(-6px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+.links a:hover {
+  transform: translateY(-1px);
+  box-shadow: var(--sh-sm);
+}
+.links a.on {
+  box-shadow: 0 2px 10px -2px var(--accent-glow);
+}
+
+.nav-ico-wrap {
+  transition: transform .18s cubic-bezier(0.16, 1, 0.3, 1),
+              background .18s ease, color .18s ease;
+  transform-origin: center;
+}
+.links a:hover .nav-ico-wrap,
+.mobile-bottom-nav a:hover .nav-ico-wrap {
+  transform: translateY(-1px) scale(1.06);
+}
+.mobile-bottom-nav a.on .nav-ico-wrap {
+  animation: iconPop .22s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes iconPop {
+  0%   { transform: scale(.9); }
+  60%  { transform: scale(1.08); }
+  100% { transform: scale(1); }
+}
+
+.nav-count-badge {
+  animation: badgePop .22s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@keyframes badgePop {
+  0%   { transform: scale(.7); opacity: 0; }
+  70%  { transform: scale(1.08); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+/* Side panel / drawer slides in from the edge */
+.demo-drawer {
+  animation: sidePanelEnter .38s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@keyframes sidePanelEnter {
+  from { opacity: 0; transform: translateX(24px) scale(.98); }
+  to   { opacity: 1; transform: translateX(0) scale(1); }
+}
+
+.demo-drawer-roles,
+.demo-role-btn {
+  transition: transform .16s ease, background .16s ease, color .16s ease, border-color .16s ease;
+}
+.demo-role-btn:active,
+.demo-drawer-pill:active {
+  transform: scale(.96);
+}
+
+/* Cards feel softer + lift gently; avoid sticky hover on touch devices */
+.card {
+  transition: transform .22s cubic-bezier(0.16, 1, 0.3, 1),
+              box-shadow .22s cubic-bezier(0.16, 1, 0.3, 1),
+              border-color .2s ease;
+}
+@media (hover: hover) and (pointer: fine) {
+  .card.lift:hover {
+    transform: translateY(-4px);
+    box-shadow: var(--sh-lg);
+  }
+}
+@media (hover: none) {
+  .card.lift:hover {
+    transform: none;
+    box-shadow: var(--sh);
+    border-color: var(--line);
+  }
+  button:hover:not(:disabled), .btn:hover {
+    transform: none;
+  }
+}
+
+/* Phones: comfortable tap targets, safe areas, calmer motion */
+@media (max-width: 768px) {
+  #appView {
+    width: 100%;
+    max-width: 100%;
+    overflow-x: hidden;
+  }
+  #appView > *:not([hidden]) {
+    animation-duration: .28s;
+  }
+  button, .btn, .nav-cta, .logout-btn, .role-chip, .theme-btn {
+    min-height: 44px;
+  }
+  .mobile-bottom-nav {
+    animation: bottomNavEnter .34s cubic-bezier(0.16, 1, 0.3, 1) both;
+    padding-left: calc(6px + env(safe-area-inset-left, 0px)) !important;
+    padding-right: calc(6px + env(safe-area-inset-right, 0px)) !important;
+    padding-bottom: calc(6px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+  .mobile-bottom-nav a {
+    min-height: 44px !important;
+    transition: transform .16s ease, color .16s ease, background .16s ease !important;
+  }
+  .mobile-bottom-nav a:active {
+    transform: scale(.94);
+  }
+  .demo-drawer {
+    animation-name: sidePanelEnterMobile;
+    right: calc(10px + env(safe-area-inset-right, 0px)) !important;
+  }
+  @keyframes sidePanelEnterMobile {
+    from { opacity: 0; transform: translateX(16px); }
+    to   { opacity: 1; transform: translateX(0); }
+  }
+  @keyframes bottomNavEnter {
+    from { opacity: 0; transform: translateY(100%); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+  .card { margin-bottom: 0; }
+  main, #appView {
+    padding-left: calc(14px + env(safe-area-inset-left, 0px)) !important;
+    padding-right: calc(14px + env(safe-area-inset-right, 0px)) !important;
+  }
+}
+
+@media (max-width: 420px) {
+  #appView { padding-left: 12px !important; padding-right: 12px !important; }
+  .card { border-radius: 14px; }
+  h1 { font-size: 23px; }
+}
+
+/* Respect users who prefer less motion */
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after {
+    animation-duration: .001ms !important;
+    animation-iteration-count: 1 !important;
+    animation-delay: 0ms !important;
+    transition-duration: .001ms !important;
+    scroll-behavior: auto !important;
+  }
+  .card.lift:hover,
+  .links a:hover,
+  .mobile-bottom-nav a:active,
+  .demo-role-btn:active,
+  .demo-drawer-pill:active {
+    transform: none !important;
   }
 }
 

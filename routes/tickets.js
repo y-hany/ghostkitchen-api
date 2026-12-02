@@ -55,8 +55,9 @@ router.get('/', verifyToken, async (req, res) => {
 //   - setting unit_price from events.ticket_price
 //   - capacity check (raises exception if sold out)
 router.post('/', verifyToken, requireRole('attendee', 'chef', 'host'), validateUUID('event_id'), async (req, res) => {
-  const client = await pool.connect();
+  let client;
   try {
+    client = await pool.connect();
     const { event_id, quantity, dietary_notes } = req.body;
 
     // Validate
@@ -119,14 +120,14 @@ router.post('/', verifyToken, requireRole('attendee', 'chef', 'host'), validateU
     return res.status(201).json({ ticket: rows[0] });
 
   } catch (err) {
-    await client.query('ROLLBACK').catch(() => {});
+    if (client) await client.query('ROLLBACK').catch(() => {});
     // Surface the DB trigger's "Not enough seats left" message
     if (err.message && err.message.includes('Not enough seats'))
       return res.status(409).json({ error: 'Not enough seats left for this event.' });
     console.error('POST /api/tickets:', err.message);
     return res.status(500).json({ error: 'Could not reserve tickets.' });
   } finally {
-    client.release();
+    if (client) client.release();
   }
 });
 

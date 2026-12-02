@@ -10,12 +10,6 @@ const pool   = require('../db/pool');
 const { verifyToken, requireRole } = require('../middleware/auth');
 const { validateUUID } = require('../middleware/validate');
 
-function rollback(client, res, status, error) {
-  return client.query('ROLLBACK')
-    .catch(() => {})
-    .finally(() => res.status(status).json({ error }));
-}
-
 // ── GET /api/bookings ─────────────────────────────────────────────────────────
 router.get('/', verifyToken, async (req, res) => {
   try {
@@ -128,8 +122,9 @@ router.post('/', verifyToken, requireRole('chef'), validateUUID('slot_id'), asyn
 // 3. Mark the slot as 'booked'.
 // 4. Decline all other pending requests for the same slot.
 router.patch('/:id/approve', verifyToken, requireRole('host'), validateUUID(), async (req, res) => {
-  const client = await pool.connect();
+  let client;
   try {
+    client = await pool.connect();
     await client.query('BEGIN');
 
     // Fetch booking + ownership check in one query
@@ -141,13 +136,19 @@ router.patch('/:id/approve', verifyToken, requireRole('host'), validateUUID(), a
        WHERE b.id = $1`,
       [req.params.id]
     );
-    if (!bRows.length)
-      return rollback(client, res, 404, 'Booking not found.');
+    if (!bRows.length) {
+      await rollback(client, res, 404, 'Booking not found.');
+      return;
+    }
     const bk = bRows[0];
-    if (bk.host_id !== req.user.id)
-      return rollback(client, res, 403, 'That booking is not on one of your kitchens.');
-    if (bk.status !== 'pending')
-      return rollback(client, res, 400, `Booking is already '${bk.status}'.`);
+    if (bk.host_id !== req.user.id) {
+      await rollback(client, res, 403, 'That booking is not on one of your kitchens.');
+      return;
+    }
+    if (bk.status !== 'pending') {
+      await rollback(client, res, 400, `Booking is already '${bk.status}'.`);
+      return;
+    }
 
     // Approve this booking
     const { rows: approved } = await client.query(
@@ -174,11 +175,11 @@ router.patch('/:id/approve', verifyToken, requireRole('host'), validateUUID(), a
     return res.json({ booking: approved[0] });
 
   } catch (err) {
-    await client.query('ROLLBACK');
+    if (client) await client.query('ROLLBACK').catch(() => {});
     console.error('PATCH /api/bookings/:id/approve:', err.message);
     return res.status(500).json({ error: 'Could not approve booking.' });
   } finally {
-    client.release();
+    if (client) client.release();
   }
 });
 
@@ -216,7 +217,7 @@ router.patch('/:id/decline', verifyToken, requireRole('host'), validateUUID(), a
 
 // ── helper: rollback and respond inside a transaction ────────────────────────
 async function rollback(client, res, status, error) {
-  await client.query('ROLLBACK');
+  await client.query('ROLLBACK').catch(() => {});
   return res.status(status).json({ error });
 }
 
