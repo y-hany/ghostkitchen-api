@@ -3820,3 +3820,81 @@ button, .btn, a, input, select, textarea {
     border: 1px solid #000 !important;
   }
 }
+
+/* ---------------------------------------------------------------------------
+   FINAL MOBILE OPTIMIZATION
+   Safe areas, no horizontal scroll, readable inputs, comfortable touch targets
+   --------------------------------------------------------------------------- */
+@media (max-width: 768px) {
+  /* Never allow horizontal page scroll on phones */
+  html, body { max-width: 100% !important; overflow-x: hidden !important; }
+  body { width: 100% !important; }
+  img { max-width: 100%; }
+
+  /* Safe-area insets (notched / rounded screens, landscape, bottom bars) */
+  main, #appView {
+    padding-top: max(14px, env(safe-area-inset-top, 0px)) !important;
+    padding-bottom: calc(80px + env(safe-area-inset-bottom, 0px)) !important;
+    padding-left: max(14px, env(safe-area-inset-left, 0px)) !important;
+    padding-right: max(14px, env(safe-area-inset-right, 0px)) !important;
+  }
+  nav, #topNav { padding-left: max(12px, env(safe-area-inset-left, 0px)) !important; padding-right: max(12px, env(safe-area-inset-right, 0px)) !important; }
+  .mobile-bottom-nav { padding-bottom: calc(6px + env(safe-area-inset-bottom, 0px)) !important; }
+  .modal-box, .gate-card { padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px)) !important; }
+
+  /* Prevent iOS auto-zoom on focus: inputs render at >=16px */
+  input, textarea, select, .form-input, .filter-select, .search-input,
+  .search-box input, .form-select { font-size: 16px !important; }
+
+  /* Comfortable touch targets on coarse pointers */
+  button, .btn, .nav-cta, .btn-primary-action, .btn-slot-shortcut,
+  .host-tab-btn, .district-chip, .filter-select, .form-select, select,
+  input[type="checkbox"], input[type="radio"], .modal-close, .theme-btn,
+  .logout-btn, .qty-stepper button, .stepper-btn { touch-action: manipulation; }
+
+  .row.act, .booking-actions, .host-kitchen-actions, .ticket-footer,
+  .row.act .actions, .ticket-footer > div { flex-wrap: wrap !important; }
+
+  .row.act button, .row.act .btn, .row.act a.btn,
+  .booking-actions button, .host-kitchen-actions button,
+  .ticket-footer button, .modal-box button[type="submit"],
+  .modal-box .btn, .modal-box .nav-cta, .booking-actions a, .host-kitchen-actions a {
+    min-height: 44px !important;
+  }
+
+  /* Full-width, stacked actions inside cards and dialogs on small screens */
+  .row.act { flex-direction: column !important; align-items: stretch !important; }
+  .row.act > * { width: 100% !important; margin-left: 0 !important; margin-right: 0 !important; }
+
+  /* Scrollable filter rows shouldn't capture page scroll horizontally */
+  .district-chips, .diner-district-chips, .host-filter-tabs, .demo-drawer-roles {
+    -webkit-overflow-scrolling: touch !important;
+    scrollbar-width: none !important;
+  }
+  .district-chips::-webkit-scrollbar, .diner-district-chips::-webkit-scrollbar,
+  .host-filter-tabs::-webkit-scrollbar, .demo-drawer-roles::-webkit-scrollbar { display: none !important; }
+
+  /* Cards & grids never exceed viewport */
+  .card, .booking-card, .ticket-card, .modal-box, .gate-card,
+  #kitchenList, #eventGrid, .stats, .grid2 { max-width: 100% !important; box-sizing: border-box !important; }
+  .grid2 { grid-template-columns: 1fr !important; }
+
+  /* Wrap long text inside cards instead of overflowing */
+  .card, .booking-card, .ticket-card { overflow-wrap: anywhere !important; word-break: break-word !important; }
+
+  /* Smaller phones */
+  @media (max-width: 360px) {
+    main, #appView { padding-left: max(10px, env(safe-area-inset-left, 0px)) !important; padding-right: max(10px, env(safe-area-inset-right, 0px)) !important; }
+    .card { padding: 12px !important; }
+    .kitchen-specs { grid-template-columns: 1fr !important; }
+    .stats { grid-template-columns: 1fr !important; }
+    h1, .hero h1 { font-size: 20px !important; }
+  }
+}
+
+/* Landscape phones: shorter bottom nav, keep content clear */
+@media (max-width: 900px) and (orientation: landscape) and (max-height: 500px) {
+  .mobile-bottom-nav { height: calc(48px + env(safe-area-inset-bottom, 0px)) !important; }
+  main, #appView { padding-bottom: calc(58px + env(safe-area-inset-bottom, 0px)) !important; }
+  .modal-box { max-height: 96vh !important; }
+}
