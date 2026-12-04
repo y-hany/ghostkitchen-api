@@ -1689,26 +1689,26 @@ async function renderChefView() {
     <div class="dashboard-header">
       <div class="dashboard-title-area">
         <h1>Chef Culinary Hub</h1>
-        <p class="sub">Manage kitchen slot requests, booking approvals, and published supper clubs.</p>
+        <p class="sub">See private requests sent by hosts, manage kitchen slot bookings, and publish supper clubs.</p>
       </div>
       <button class="btn-primary-action" data-act="modal-event">+ Host a Pop-up</button>
     </div>
 
     <div id="chefStats"></div>
 
-    <h2>My Kitchen Slot Bookings</h2>
-    <div id="chefBookingsFeed">${skeletonCards(2)}</div>
-
-    <div class="host-feed-header" style="margin-top:32px">
-      <h2 style="margin:0">Private Chef Requests</h2>
+    <div class="host-feed-header" style="margin-top:24px">
+      <h2 style="margin:0">Private Chef Requests <span id="chefPrivateCount" class="badge pending">…</span></h2>
       <button type="button" class="btn-slot-shortcut${S.chefPrivateOnly ? ' active' : ''}" data-act="chef-toggle-private-only" aria-pressed="${S.chefPrivateOnly ? 'true' : 'false'}" title="Show only private home and private kitchen dinners">
         ${S.chefPrivateOnly ? '🔒 Private only: ON' : '🔒 Private only'}
       </button>
     </div>
     <p class="muted" style="font-size:12.5px;margin:6px 0 12px">
-      Each card is marked <b>🔒 PRIVATE REQUEST</b> and labelled <b>🔒 Private Home Dinner</b>, <b>🔒 Private Kitchen Dinner</b> or <b>🏢 Commercial Kitchen Venue</b>.
+      Hosts send these requests directly to you. Each card is marked <b>🔒 PRIVATE REQUEST</b> and labelled <b>🔒 Private Home Dinner</b>, <b>🔒 Private Kitchen Dinner</b> or <b>🏢 Commercial Kitchen Venue</b>.
     </p>
     <div id="chefPrivateRequestsFeed">${skeletonCards(1)}</div>
+
+    <h2 style="margin-top:32px">My Kitchen Slot Bookings</h2>
+    <div id="chefBookingsFeed">${skeletonCards(2)}</div>
 
     <h2 style="margin-top:32px">My Published Pop-up Dinners</h2>
     <div id="chefEventsFeed">${skeletonCards(1)}</div>
@@ -1724,11 +1724,18 @@ async function renderChefView() {
     S.events = evData.events || [];
     S.privateRequests = prData.requests || [];
 
+    var pcBadge = $1('#chefPrivateCount');
+    if (pcBadge) {
+      pcBadge.textContent = S.privateRequests.length;
+      pcBadge.className = 'badge ' + (S.privateRequests.length ? 'pending' : 'approved');
+    }
+
     var pCount = S.bookings.filter(b => b.status === 'pending').length;
     var aCount = S.bookings.filter(b => b.status === 'approved').length;
     $1('#chefStats').innerHTML = `
       <div class="stats">
-        <div class="stat"><b>${pCount}</b><span>Pending Requests</span></div>
+        <div class="stat"><b>${S.privateRequests.length}</b><span>Private Requests</span></div>
+        <div class="stat"><b>${pCount}</b><span>Pending Bookings</span></div>
         <div class="stat"><b>${aCount}</b><span>Approved Kitchens</span></div>
         <div class="stat"><b>${S.events.length}</b><span>Active Dinners</span></div>
       </div>
@@ -2414,7 +2421,7 @@ async function loginOrRegister(name, email, password, r) {
 
 function redirectAfterAuth(r) {
   if (r === 'host') setRoute('#host-dashboard');
-  else if (r === 'chef') setRoute('#kitchens');
+  else if (r === 'chef') setRoute('#chef-bookings');
   else if (r === 'admin') setRoute('#admin-console');
   else setRoute('#events');
 }
