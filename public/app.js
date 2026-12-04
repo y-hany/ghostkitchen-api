@@ -312,12 +312,12 @@ function venueInfo(r) {
     else type = 'commercial_kitchen';
   }
   if (type === 'private_home') {
-    return { type: type, isPrivate: true, badge: '🔒 Private Home Dinner', title: 'Private Home Dinner' };
+    return { type: type, isPrivate: true, badge: '🔒 Private Home Dinner', title: 'Private Home Dinner', short: 'Private Home' };
   }
   if (type === 'private_kitchen') {
-    return { type: type, isPrivate: true, badge: '🔒 Private Kitchen Dinner', title: 'Private Kitchen Dinner' };
+    return { type: type, isPrivate: true, badge: '🔒 Private Kitchen Dinner', title: 'Private Kitchen Dinner', short: 'Private Kitchen' };
   }
-  return { type: 'commercial_kitchen', isPrivate: false, badge: '🏢 Commercial Kitchen Request', title: 'Commercial Kitchen Request' };
+  return { type: 'commercial_kitchen', isPrivate: false, badge: '🏢 Commercial Kitchen Venue', title: 'Private Chef Request', short: 'Commercial Kitchen' };
 }
 
 function hostPrivateRequestCard(r) {
@@ -344,7 +344,8 @@ function hostPrivateRequestCard(r) {
         ${ICONS.cal} <b>${fmtDt(r.event_date)}</b> · Guests: <b>${r.guest_count}</b>
         ${r.budget_offer ? ' · Budget: <b>' + fmt(r.budget_offer) + '</b>' : ''}
       </div>
-      <div class="muted" style="font-size:12.5px">${venueLine}</div>
+      <div class="private-request-note">🔒 <b>PRIVATE REQUEST</b> — this booking is private and never shown to normal diners.</div>
+      <div class="muted" style="font-size:12.5px;margin-top:6px">${venueLine}</div>
       ${r.dietary_notes ? `<div class="muted" style="font-size:12.5px;margin-top:4px">Notes: ${esc(r.dietary_notes)}</div>` : ''}
       <div class="row act" style="margin-top:12px;gap:8px">
         ${r.status === 'pending' ? `<button class="bad" data-act="cancel-private-request" data-id="${r.id}">Cancel Request</button>` : ''}
@@ -1705,7 +1706,7 @@ async function renderChefView() {
       </button>
     </div>
     <p class="muted" style="font-size:12.5px;margin:6px 0 12px">
-      Each card is labelled <b>🔒 Private Home Dinner</b>, <b>🔒 Private Kitchen Dinner</b> or <b>🏢 Commercial Kitchen Request</b> so you always know the venue type.
+      Each card is marked <b>🔒 PRIVATE REQUEST</b> and labelled <b>🔒 Private Home Dinner</b>, <b>🔒 Private Kitchen Dinner</b> or <b>🏢 Commercial Kitchen Venue</b>.
     </p>
     <div id="chefPrivateRequestsFeed">${skeletonCards(1)}</div>
 
@@ -1770,6 +1771,7 @@ async function renderChefView() {
             <div class="card">
               <div class="row" style="align-items:flex-start">
                 <div>
+                  <span class="badge approved" style="margin-bottom:6px;font-weight:800">🔒 PRIVATE REQUEST</span>
                   <span class="badge ${vi.isPrivate ? 'approved' : 'pending'}" style="margin-bottom:6px">${vi.badge}</span>
                   <b class="kt" style="font-size:17px;display:block">${vi.title} #${r.request_no || r.id.slice(0, 6)} · ${esc(r.cuisine_preference)}</b>
                   <div class="muted" style="margin:4px 0 0;font-size:13px">${ICONS.pin} ${esc(r.district)}${r.status !== 'pending' ? ' — ' + esc(r.address) : ' (Exact address unlocked on accept)'}</div>
@@ -1780,7 +1782,8 @@ async function renderChefView() {
                 ${ICONS.cal} <b>${fmtDt(r.event_date)}</b> · Guests: <b>${r.guest_count}</b>
                 ${r.budget_offer ? ' · Budget: <b>' + fmt(r.budget_offer) + '</b>' : ''}
               </div>
-              <div class="muted" style="font-size:12.5px">${venueLine}</div>
+              <div class="private-request-note">🔒 <b>PRIVATE REQUEST</b> — this booking is private and never shown to normal diners.</div>
+              <div class="muted" style="font-size:12.5px;margin-top:6px">${venueLine}</div>
               ${r.host_name ? `<div class="muted" style="font-size:12.5px;margin-top:4px">Host: <b>${esc(r.host_name)}</b></div>` : ''}
               ${r.dietary_notes ? `<div class="muted" style="font-size:12.5px;margin-top:4px">Dietary / Notes: ${esc(r.dietary_notes)}</div>` : ''}
               <div class="row act" style="margin-top:12px;gap:8px">
@@ -1871,7 +1874,7 @@ async function renderHostView() {
       <button class="btn-slot-shortcut" data-act="modal-private-request">+ New Chef Request</button>
     </div>
     <p class="muted" style="font-size:12.5px;margin:6px 0 12px">
-      Every request is tagged <b>🔒 Private Home Dinner</b>, <b>🔒 Private Kitchen Dinner</b> or <b>🏢 Commercial Kitchen Request</b>.
+      Every request is marked <b>🔒 PRIVATE REQUEST</b> and tagged <b>🔒 Private Home Dinner</b>, <b>🔒 Private Kitchen Dinner</b> or <b>🏢 Commercial Kitchen Venue</b>.
     </p>
     <div id="hostPrivateRequestsFeed">${skeletonCards(1)}</div>
 

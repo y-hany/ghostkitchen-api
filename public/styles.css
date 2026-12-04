@@ -2027,6 +2027,23 @@ body.locked { overflow: hidden; }
   border: 1px solid var(--warn-border);
 }
 
+.private-request-note {
+  margin-top: 10px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #b45309;
+  background: rgba(245, 158, 11, 0.10);
+  border: 1px solid rgba(245, 158, 11, 0.30);
+}
+
+:root[data-theme="dark"] .private-request-note {
+  color: #fbbf24;
+  background: rgba(245, 158, 11, 0.14);
+  border-color: rgba(245, 158, 11, 0.38);
+}
+
 /* ── Mobile Layout Optimization & Native App Polish (<= 768px) ── */
 @media (max-width: 768px) {
   /* Hide desktop links completely inside #topNav so they never clutter top header */
