@@ -2014,6 +2014,13 @@ body.locked { overflow: hidden; }
   background: rgba(224, 93, 58, 0.08);
 }
 
+.btn-slot-shortcut.active {
+  border-color: var(--accent);
+  color: #fff;
+  background: var(--accent);
+  box-shadow: 0 4px 14px rgba(224, 93, 58, 0.32);
+}
+
 .badge.warning {
   background: var(--warn-bg);
   color: var(--warn);

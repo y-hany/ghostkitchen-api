@@ -20,6 +20,10 @@ router.get('/', verifyToken, async (req, res) => {
       sql = `
         SELECT r.*,
                k.name AS kitchen_name, k.is_private AS kitchen_is_private,
+               CASE WHEN r.kitchen_id IS NULL THEN 'private_home'
+                    WHEN k.is_private THEN 'private_kitchen'
+                    ELSE 'commercial_kitchen' END AS venue_type,
+               CASE WHEN r.kitchen_id IS NULL OR k.is_private THEN true ELSE false END AS is_private_dinner,
                c.name AS chef_name, c.email AS chef_email
         FROM home_chef_requests r
         LEFT JOIN kitchens k ON k.id = r.kitchen_id
@@ -36,9 +40,13 @@ router.get('/', verifyToken, async (req, res) => {
                r.cuisine_preference, r.dietary_notes, r.budget_offer,
                r.status, r.ingredients_list, r.prep_instructions, r.chef_notes,
                r.responded_at, r.created_at, r.updated_at,
-               h.name AS host_name,
+               h.name AS host_name, h.role AS diner_role,
                CASE WHEN r.chef_id = $1 THEN h.email ELSE NULL END AS host_email,
-               k.name AS kitchen_name
+               k.name AS kitchen_name, k.is_private AS kitchen_is_private,
+               CASE WHEN r.kitchen_id IS NULL THEN 'private_home'
+                    WHEN k.is_private THEN 'private_kitchen'
+                    ELSE 'commercial_kitchen' END AS venue_type,
+               CASE WHEN r.kitchen_id IS NULL OR k.is_private THEN true ELSE false END AS is_private_dinner
         FROM home_chef_requests r
         JOIN users h ON h.id = r.diner_id
         LEFT JOIN kitchens k ON k.id = r.kitchen_id
@@ -50,9 +58,13 @@ router.get('/', verifyToken, async (req, res) => {
     } else if (req.user.role === 'admin') {
       sql = `
         SELECT r.*,
-               h.name AS host_name, h.email AS host_email,
+               h.name AS host_name, h.email AS host_email, h.role AS diner_role,
                c.name AS chef_name,
-               k.name AS kitchen_name
+               k.name AS kitchen_name, k.is_private AS kitchen_is_private,
+               CASE WHEN r.kitchen_id IS NULL THEN 'private_home'
+                    WHEN k.is_private THEN 'private_kitchen'
+                    ELSE 'commercial_kitchen' END AS venue_type,
+               CASE WHEN r.kitchen_id IS NULL OR k.is_private THEN true ELSE false END AS is_private_dinner
         FROM home_chef_requests r
         JOIN users h ON h.id = r.diner_id
         LEFT JOIN users c ON c.id = r.chef_id

@@ -185,6 +185,7 @@ function initSession() {
     events: [],
     tickets: [],
     privateRequests: [],
+    chefPrivateOnly: false,
     stats: null
   };
 }
@@ -298,6 +299,59 @@ function animateStats() {
 function B(st, txt){
   var m = { verified: 'approved', approved: 'approved', pending: 'pending', booked: 'pending', rejected: 'declined', declined: 'declined' };
   return '<span class="badge ' + (m[st] || '') + '">' + esc(txt || st) + '</span>';
+}
+
+// Work out where a private-chef request will actually happen so chefs and
+// hosts can tell a home dinner, a private kitchen venue and a commercial
+// kitchen request apart at a glance.
+function venueInfo(r) {
+  var type = r.venue_type;
+  if (!type) {
+    if (!r.kitchen_id) type = 'private_home';
+    else if (r.kitchen_is_private) type = 'private_kitchen';
+    else type = 'commercial_kitchen';
+  }
+  if (type === 'private_home') {
+    return { type: type, isPrivate: true, badge: '🔒 Private Home Dinner', title: 'Private Home Dinner' };
+  }
+  if (type === 'private_kitchen') {
+    return { type: type, isPrivate: true, badge: '🔒 Private Kitchen Dinner', title: 'Private Kitchen Dinner' };
+  }
+  return { type: 'commercial_kitchen', isPrivate: false, badge: '🏢 Commercial Kitchen Request', title: 'Commercial Kitchen Request' };
+}
+
+function hostPrivateRequestCard(r) {
+  var vi = venueInfo(r);
+  var statusBadge = r.status === 'pending'
+    ? B('pending', 'Awaiting Chef')
+    : r.status === 'accepted'
+    ? B('approved', 'Chef Accepted: ' + (r.chef_name || 'Chef'))
+    : B('approved', r.status.toUpperCase());
+  var venueLine = vi.type === 'private_home'
+    ? '🔒 Private home / custom address'
+    : 'Venue: <b>' + esc(r.kitchen_name || 'Kitchen') + '</b> (' + (vi.type === 'private_kitchen' ? '🔒 Private Kitchen' : '🏢 Commercial Kitchen') + ')';
+  return `
+    <div class="card">
+      <div class="row" style="align-items:flex-start">
+        <div>
+          <span class="badge ${vi.isPrivate ? 'approved' : 'pending'}" style="margin-bottom:6px">${vi.badge}</span>
+          <b class="kt" style="font-size:17px;display:block">${vi.title} #${r.request_no || r.id.slice(0, 6)} · ${esc(r.cuisine_preference)}</b>
+          <div class="muted" style="margin:4px 0 0;font-size:13px">${ICONS.pin} ${esc(r.address)} (${esc(r.district)})</div>
+        </div>
+        ${statusBadge}
+      </div>
+      <div class="muted" style="margin:8px 0;font-size:13px">
+        ${ICONS.cal} <b>${fmtDt(r.event_date)}</b> · Guests: <b>${r.guest_count}</b>
+        ${r.budget_offer ? ' · Budget: <b>' + fmt(r.budget_offer) + '</b>' : ''}
+      </div>
+      <div class="muted" style="font-size:12.5px">${venueLine}</div>
+      ${r.dietary_notes ? `<div class="muted" style="font-size:12.5px;margin-top:4px">Notes: ${esc(r.dietary_notes)}</div>` : ''}
+      <div class="row act" style="margin-top:12px;gap:8px">
+        ${r.status === 'pending' ? `<button class="bad" data-act="cancel-private-request" data-id="${r.id}">Cancel Request</button>` : ''}
+        ${r.status === 'accepted' ? `<button class="ghost" data-act="complete-private-request" data-id="${r.id}">✓ Mark Completed</button>` : ''}
+      </div>
+    </div>
+  `;
 }
 
 function fmtSlot(s) {
@@ -1645,11 +1699,14 @@ async function renderChefView() {
     <div id="chefBookingsFeed">${skeletonCards(2)}</div>
 
     <div class="host-feed-header" style="margin-top:32px">
-      <h2 style="margin:0">Private Home &amp; Dinner Chef Requests</h2>
-      <button type="button" class="btn-slot-shortcut${S.chefPrivateOnly ? ' active' : ''}" data-act="chef-toggle-private-only" aria-pressed="${S.chefPrivateOnly ? 'true' : 'false'}">
-        🔒 Private dinners only
+      <h2 style="margin:0">Private Chef Requests</h2>
+      <button type="button" class="btn-slot-shortcut${S.chefPrivateOnly ? ' active' : ''}" data-act="chef-toggle-private-only" aria-pressed="${S.chefPrivateOnly ? 'true' : 'false'}" title="Show only private home and private kitchen dinners">
+        ${S.chefPrivateOnly ? '🔒 Private only: ON' : '🔒 Private only'}
       </button>
     </div>
+    <p class="muted" style="font-size:12.5px;margin:6px 0 12px">
+      Each card is labelled <b>🔒 Private Home Dinner</b>, <b>🔒 Private Kitchen Dinner</b> or <b>🏢 Commercial Kitchen Request</b> so you always know the venue type.
+    </p>
     <div id="chefPrivateRequestsFeed">${skeletonCards(1)}</div>
 
     <h2 style="margin-top:32px">My Published Pop-up Dinners</h2>
@@ -1691,26 +1748,30 @@ async function renderChefView() {
 
     var prf = $1('#chefPrivateRequestsFeed');
     if (prf) {
-      var visiblePrivateRequests = (S.privateRequests || []).filter(r => !S.chefPrivateOnly || r.is_private_dinner !== false);
+      var visiblePrivateRequests = (S.privateRequests || []).filter(r => !S.chefPrivateOnly || venueInfo(r).isPrivate);
       if (!visiblePrivateRequests.length) {
         prf.innerHTML = `
           <div class="card empty" style="text-align:center;padding:28px 20px">
-            <p class="muted">${S.chefPrivateOnly ? 'No private dinner requests right now.' : 'No private home or dinner requests from hosts right now.'}</p>
+            <p class="muted">${S.chefPrivateOnly ? 'No private home or private kitchen requests right now.' : 'No private chef requests from hosts right now.'}</p>
           </div>
         `;
       } else {
         prf.innerHTML = visiblePrivateRequests.map(r => {
+          var vi = venueInfo(r);
           var statusBadge = r.status === 'pending'
             ? B('pending', 'Open Request')
             : r.status === 'accepted'
             ? B('approved', 'Accepted by You')
             : B('approved', r.status.toUpperCase());
+          var venueLine = vi.type === 'private_home'
+            ? 'Venue: <b>Private home / custom address</b>'
+            : 'Venue: <b>' + esc(r.kitchen_name || 'Kitchen') + '</b> (' + (vi.type === 'private_kitchen' ? '🔒 Private Kitchen' : '🏢 Commercial Kitchen') + ')';
           return `
             <div class="card">
               <div class="row" style="align-items:flex-start">
                 <div>
-                  <span class="badge approved" style="margin-bottom:6px">🔒 Private Dinner</span>
-                  <b class="kt" style="font-size:17px;display:block">Private Dinner #${r.request_no || r.id.slice(0, 6)} · ${esc(r.cuisine_preference)}</b>
+                  <span class="badge ${vi.isPrivate ? 'approved' : 'pending'}" style="margin-bottom:6px">${vi.badge}</span>
+                  <b class="kt" style="font-size:17px;display:block">${vi.title} #${r.request_no || r.id.slice(0, 6)} · ${esc(r.cuisine_preference)}</b>
                   <div class="muted" style="margin:4px 0 0;font-size:13px">${ICONS.pin} ${esc(r.district)}${r.status !== 'pending' ? ' — ' + esc(r.address) : ' (Exact address unlocked on accept)'}</div>
                 </div>
                 ${statusBadge}
@@ -1719,10 +1780,11 @@ async function renderChefView() {
                 ${ICONS.cal} <b>${fmtDt(r.event_date)}</b> · Guests: <b>${r.guest_count}</b>
                 ${r.budget_offer ? ' · Budget: <b>' + fmt(r.budget_offer) + '</b>' : ''}
               </div>
-              ${r.kitchen_name ? `<div class="muted" style="font-size:12.5px">Venue: <b>${esc(r.kitchen_name)}</b> (Private Kitchen)</div>` : ''}
+              <div class="muted" style="font-size:12.5px">${venueLine}</div>
+              ${r.host_name ? `<div class="muted" style="font-size:12.5px;margin-top:4px">Host: <b>${esc(r.host_name)}</b></div>` : ''}
               ${r.dietary_notes ? `<div class="muted" style="font-size:12.5px;margin-top:4px">Dietary / Notes: ${esc(r.dietary_notes)}</div>` : ''}
               <div class="row act" style="margin-top:12px;gap:8px">
-                ${r.status === 'pending' ? `<button class="nav-cta" data-act="accept-private-request" data-id="${r.id}" style="background:#10b981;border-color:#10b981;color:#fff;font-weight:700">🍳 Accept Private Dinner</button>` : ''}
+                ${r.status === 'pending' ? `<button class="nav-cta" data-act="accept-private-request" data-id="${r.id}" style="background:#10b981;border-color:#10b981;color:#fff;font-weight:700">🍳 Accept ${vi.isPrivate ? 'Private Dinner' : 'Chef Request'}</button>` : ''}
                 ${r.status === 'accepted' ? `<button class="ghost" data-act="complete-private-request" data-id="${r.id}">✓ Mark Dinner Completed</button>` : ''}
               </div>
             </div>
@@ -1805,9 +1867,12 @@ async function renderHostView() {
     <div id="hostStats"></div>
 
     <div class="host-feed-header">
-      <h2 style="margin:0">Private Chef Requests (Home &amp; Private Dinners)</h2>
+      <h2 style="margin:0">Private Chef Requests</h2>
       <button class="btn-slot-shortcut" data-act="modal-private-request">+ New Chef Request</button>
     </div>
+    <p class="muted" style="font-size:12.5px;margin:6px 0 12px">
+      Every request is tagged <b>🔒 Private Home Dinner</b>, <b>🔒 Private Kitchen Dinner</b> or <b>🏢 Commercial Kitchen Request</b>.
+    </p>
     <div id="hostPrivateRequestsFeed">${skeletonCards(1)}</div>
 
     <div class="host-feed-header" style="margin-top:36px">
@@ -1872,34 +1937,7 @@ async function renderHostView() {
           </div>
         `;
       } else {
-        hprf.innerHTML = S.privateRequests.map(r => {
-          var badge = r.status === 'pending'
-            ? B('pending', 'Awaiting Chef')
-            : r.status === 'accepted'
-            ? B('approved', 'Chef Accepted: ' + (r.chef_name || 'Chef'))
-            : B('approved', r.status.toUpperCase());
-          return `
-            <div class="card">
-              <div class="row" style="align-items:flex-start">
-                <div>
-                  <b class="kt" style="font-size:17px">Private Dinner #${r.request_no || r.id.slice(0, 6)} · ${esc(r.cuisine_preference)}</b>
-                  <div class="muted" style="margin:4px 0 0;font-size:13px">${ICONS.pin} ${esc(r.address)} (${esc(r.district)})</div>
-                </div>
-                ${badge}
-              </div>
-              <div class="muted" style="margin:8px 0;font-size:13px">
-                ${ICONS.cal} <b>${fmtDt(r.event_date)}</b> · Guests: <b>${r.guest_count}</b>
-                ${r.budget_offer ? ' · Budget: <b>' + fmt(r.budget_offer) + '</b>' : ''}
-              </div>
-              ${r.kitchen_name ? `<div class="muted" style="font-size:12.5px">🔒 Private Kitchen: <b>${esc(r.kitchen_name)}</b></div>` : ''}
-              ${r.dietary_notes ? `<div class="muted" style="font-size:12.5px;margin-top:4px">Notes: ${esc(r.dietary_notes)}</div>` : ''}
-              <div class="row act" style="margin-top:12px;gap:8px">
-                ${r.status === 'pending' ? `<button class="bad" data-act="cancel-private-request" data-id="${r.id}">Cancel Request</button>` : ''}
-                ${r.status === 'accepted' ? `<button class="ghost" data-act="complete-private-request" data-id="${r.id}">✓ Mark Completed</button>` : ''}
-              </div>
-            </div>
-          `;
-        }).join('');
+        hprf.innerHTML = S.privateRequests.map(hostPrivateRequestCard).join('');
       }
     }
 
@@ -2859,34 +2897,7 @@ document.addEventListener('click', async e => {
           </div>
         `;
       } else {
-        hprf.innerHTML = S.privateRequests.map(r => {
-          var badge = r.status === 'pending'
-            ? B('pending', 'Awaiting Chef')
-            : r.status === 'accepted'
-            ? B('approved', 'Chef Accepted: ' + (r.chef_name || 'Chef'))
-            : B('approved', r.status.toUpperCase());
-          return `
-            <div class="card">
-              <div class="row" style="align-items:flex-start">
-                <div>
-                  <b class="kt" style="font-size:17px">Private Dinner #${r.request_no || r.id.slice(0, 6)} · ${esc(r.cuisine_preference)}</b>
-                  <div class="muted" style="margin:4px 0 0;font-size:13px">${ICONS.pin} ${esc(r.address)} (${esc(r.district)})</div>
-                </div>
-                ${badge}
-              </div>
-              <div class="muted" style="margin:8px 0;font-size:13px">
-                ${ICONS.cal} <b>${fmtDt(r.event_date)}</b> · Guests: <b>${r.guest_count}</b>
-                ${r.budget_offer ? ' · Budget: <b>' + fmt(r.budget_offer) + '</b>' : ''}
-              </div>
-              ${r.kitchen_name ? `<div class="muted" style="font-size:12.5px">🔒 Private Kitchen: <b>${esc(r.kitchen_name)}</b></div>` : ''}
-              ${r.dietary_notes ? `<div class="muted" style="font-size:12.5px;margin-top:4px">Notes: ${esc(r.dietary_notes)}</div>` : ''}
-              <div class="row act" style="margin-top:12px;gap:8px">
-                ${r.status === 'pending' ? `<button class="bad" data-act="cancel-private-request" data-id="${r.id}">Cancel Request</button>` : ''}
-                ${r.status === 'accepted' ? `<button class="ghost" data-act="complete-private-request" data-id="${r.id}">✓ Mark Completed</button>` : ''}
-              </div>
-            </div>
-          `;
-        }).join('');
+        hprf.innerHTML = S.privateRequests.map(hostPrivateRequestCard).join('');
       }
     }
     return;
