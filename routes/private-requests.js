@@ -92,11 +92,14 @@ router.post('/', verifyToken, requireRole('host'), validateUUID('kitchen_id'), a
 
     if (kitchen_id) {
       const { rows: kRows } = await pool.query(
-        'SELECT id, name, address FROM kitchens WHERE id = $1 AND host_id = $2',
+        'SELECT id, name, address, verification_status FROM kitchens WHERE id = $1 AND host_id = $2',
         [kitchen_id, req.user.id]
       );
       if (!kRows.length) {
         return res.status(403).json({ error: 'Selected kitchen not found or does not belong to you.' });
+      }
+      if (kRows[0].verification_status !== 'verified') {
+        return res.status(409).json({ error: 'This kitchen must be approved by an admin before requesting a private chef.' });
       }
       validKitchenId = kRows[0].id;
       if (!resolvedAddress) resolvedAddress = kRows[0].address;

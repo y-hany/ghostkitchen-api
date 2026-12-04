@@ -179,7 +179,7 @@ router.post('/', verifyToken, requireRole('host'), async (req, res) => {
     const cleanLic  = isPrivate
       ? sanitizeText(license_info || 'Private Residence / Home Kitchen', 100)
       : sanitizeText(license_info, 100);
-    const initialStatus = isPrivate ? 'verified' : 'pending';
+    const initialStatus = 'pending';
 
     const { rows } = await pool.query(
       `INSERT INTO kitchens (host_id, name, address, license_info, hourly_rate, equipment, is_private, verification_status)

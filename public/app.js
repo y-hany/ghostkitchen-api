@@ -1941,7 +1941,9 @@ async function renderHostView() {
               </div>
               <div style="display:flex;gap:8px">
                 ${k.is_private
-                  ? `<button class="btn-slot-shortcut" data-act="modal-private-request" data-kitchen-id="${k.id}">👨‍🍳 Request Chef Here</button>`
+                  ? (k.verification_status === 'verified'
+                    ? `<button class="btn-slot-shortcut" data-act="modal-private-request" data-kitchen-id="${k.id}">👨‍🍳 Request Chef Here</button>`
+                    : `<button class="btn-slot-shortcut" disabled>⏳ Pending Admin Approval</button>`)
                   : `<button class="btn-slot-shortcut" data-act="modal-slot" data-kitchen-id="${k.id}">+ Add Shift Slot</button>`}
               </div>
             </div>
@@ -2704,7 +2706,7 @@ document.addEventListener('click', async e => {
           <label><input type="radio" name="is_private" value="true"><span>🔒 Private Home / Dinner</span></label>
         </div>
         <p id="kitchenPrivacyNote" class="muted" style="font-size:12px;margin:-6px 0 12px">
-          Public commercial kitchens require MOH license verification and appear in the Chef directory.
+          Public commercial kitchens require MOH license verification. Private kitchens stay hidden from diners but still require admin approval before chef requests.
         </p>
 
         <label>Kitchen / Home Venue Name</label>
@@ -2736,7 +2738,7 @@ document.addEventListener('click', async e => {
 
   if (a === 'modal-private-request') {
     var allK = S.kitchens || [];
-    var privK = allK.filter(k => k.is_private);
+    var privK = allK.filter(k => k.is_private && k.verification_status === 'verified');
     var preKId = b.dataset.kitchenId || (privK[0] ? privK[0].id : '');
     var preKitchen = allK.find(k => k.id === preKId);
 
@@ -3094,7 +3096,7 @@ document.addEventListener('submit', async e => {
       });
       closeModal();
       toast(isPriv
-        ? 'Private kitchen created! Hidden from normal diners and ready for chef requests.'
+        ? 'Private kitchen submitted! Awaiting admin approval before chef requests.'
         : 'Kitchen submitted! Awaiting administrator license verification before public listing.');
       route();
     }
@@ -3238,7 +3240,7 @@ document.addEventListener('change', e => {
     if (commFields) commFields.style.display = isPriv ? 'none' : '';
     if (note) {
       note.textContent = isPriv
-        ? 'Private home/dinner kitchens are hidden from normal diners and ready immediately for requesting a private chef.'
+        ? 'Private home/dinner kitchens are hidden from normal diners and require admin approval before requesting a private chef.'
         : 'Public commercial kitchens require MOH license verification and appear in the Chef directory.';
     }
     if (subBtn) subBtn.textContent = isPriv ? 'Create Private Kitchen' : 'Submit for License Verification';
