@@ -16,9 +16,11 @@ const pool = new Pool({
   connectionString: connStr,
   // Supabase requires SSL; rejectUnauthorized:false accepts Supabase's cert
   ssl: { rejectUnauthorized: false },
-  max: 5,
+  // Dashboards fan out 3-4 queries at once; a slightly larger pool prevents
+  // intermittent "timeout acquiring client" errors during busy presentations.
+  max: 10,
   idleTimeoutMillis: 10000,
-  connectionTimeoutMillis: 5000,
+  connectionTimeoutMillis: 8000,
 });
 
 // Fail loudly on startup if the connection string is missing

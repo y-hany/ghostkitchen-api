@@ -13,8 +13,18 @@ function validateUUID(...paramNames) {
   const fields = paramNames.length ? paramNames : ['id'];
   return (req, res, next) => {
     for (const field of fields) {
-      const val = req.params[field] || req.query[field] || (req.body || {})[field];
-      if (val !== undefined && val !== null && !isValidUUID(val)) {
+      // Use presence, not truthiness: an empty string is an invalid UUID and
+      // must not silently fall through to the next source (or skip validation).
+      let val;
+      let present = false;
+      for (const source of [req.params || {}, req.query || {}, req.body || {}]) {
+        if (Object.prototype.hasOwnProperty.call(source, field)) {
+          val = source[field];
+          present = true;
+          break;
+        }
+      }
+      if (present && val !== undefined && val !== null && !isValidUUID(val)) {
         return res.status(400).json({
           error: `Invalid identifier format for '${field}'. Must be a valid UUID.`
         });

@@ -42,6 +42,11 @@ var EVENT_PHOTOS = [
 var S, flash = null;
 var authFailHandled = false;
 var bootReady = false;
+// Incremented on every route change. Async render functions capture it and
+// bail out before touching the DOM if a newer route has already started.
+var viewEpoch = 0, currentRenderEpoch = 0;
+var lastAuthState = null;
+function renderIsCurrent(epoch) { return epoch === currentRenderEpoch; }
 var $ = (s, r) => [].slice.call((r || document).querySelectorAll(s)), $1 = (s, r) => (r || document).querySelector(s);
 var $$ = s => [].slice.call(document.querySelectorAll(s));
 var fmt = n => { var v = Number(n || 0); return (Number.isFinite(v) ? v : 0).toLocaleString('en-US') + ' EGP'; };
@@ -124,8 +129,10 @@ function setRoute(h) {
 }
 
 // ── API CLIENT ─────────────────────────────────────────────────────────────
-async function api(method, path, body) {
-  var token = localStorage.getItem('gk_token');
+async function api(method, path, body, authToken) {
+  // authToken is used for one-shot privileged actions (e.g. quick admin
+  // verification) so we never swap the user's token in localStorage.
+  var token = authToken || localStorage.getItem('gk_token');
   var headers = { 'Content-Type': 'application/json' };
   if (token) headers['Authorization'] = 'Bearer ' + token;
   try {
@@ -143,9 +150,11 @@ async function api(method, path, body) {
       if (!isAuthEndpoint && !authFailHandled) {
         // Several requests can fail together; only handle the expiry once.
         authFailHandled = true;
-        localStorage.removeItem('gk_token');
-        localStorage.removeItem(K);
-        if (S) S.session = null;
+        if (!authToken) {
+          localStorage.removeItem('gk_token');
+          localStorage.removeItem(K);
+          if (S) S.session = null;
+        }
         updateNav();
         toast('Session expired. Please sign in again.');
         setRoute('#events');
@@ -282,8 +291,11 @@ function animateStats() {
   if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   $$('.stat b, .bn-g b').forEach(el => {
     var raw = el.textContent.trim().replace(/,/g, '');
-    var target = parseInt(raw, 10);
+    var target = parseInt(el.getAttribute('data-target') || raw, 10);
     if (isNaN(target) || target <= 0) return;
+    // Keep the real target: a restarted animation may otherwise read an
+    // intermediate number from textContent and settle on the wrong value.
+    el.setAttribute('data-target', String(target));
     // A fast route change can restart the animation; cancel the old one so
     // two loops never write to the same number at the same time.
     if (el._statFrame) cancelAnimationFrame(el._statFrame);
@@ -831,6 +843,7 @@ function renderAboutView() {
 
 // ── VIEW 1: SUPPER CLUBS & POP-UP DINING (Default Diner Landing) ────────────
 async function renderEventsView() {
+  var epoch = currentRenderEpoch;
   var view = $1('#appView');
   view.innerHTML = `
     <div class="hero">
@@ -898,6 +911,7 @@ async function renderEventsView() {
       fetches.push(api('GET', '/events/mine').catch(() => ({ events: [] })));
     }
     var results = await Promise.all(fetches);
+    if (!renderIsCurrent(epoch)) return;
     var eData = results[0];
     S.events = eData.events || [];
     if (role() === 'attendee' && results[1] && results[1].tickets) {
@@ -910,6 +924,7 @@ async function renderEventsView() {
     }
     renderFilteredEvents();
   } catch(err) {
+    if (!renderIsCurrent(epoch)) return;
     var g = $1('#eventGrid');
     if (g) g.innerHTML = '<div class="card empty"><p>Unable to load supper clubs at this moment.</p></div>';
   }
@@ -1132,6 +1147,7 @@ function renderFilteredEvents() {
 
 // ── VIEW 2: COMMERCIAL KITCHENS MARKETPLACE ─────────────────────────────────
 async function renderKitchensView() {
+  var epoch = currentRenderEpoch;
   var view = $1('#appView');
   view.innerHTML = `
     <div class="dashboard-header">
@@ -1224,6 +1240,7 @@ async function renderKitchensView() {
       fetches.push(api('GET', '/bookings'));
     }
     var results = await Promise.all(fetches);
+    if (!renderIsCurrent(epoch)) return;
     S.kitchens = results[0].kitchens || [];
     S.slots = results[1].slots || [];
     if (results[2] && results[2].bookings) {
@@ -1232,6 +1249,7 @@ async function renderKitchensView() {
 
     renderFilteredKitchens();
   } catch(err) {
+    if (!renderIsCurrent(epoch)) return;
     var kl = $1('#kitchenList');
     if (kl) kl.innerHTML = '<div class="card empty"><p>Unable to load kitchens.</p></div>';
   }
@@ -1567,6 +1585,7 @@ async function openManifestModal(eventId, eventTitle) {
 
 // ── VIEW 3: DINER TICKETS & RESERVATIONS ────────────────────────────────────
 async function renderTicketsView() {
+  var epoch = currentRenderEpoch;
   if (role() === 'guest') {
     location.replace('#login');
     return;
@@ -1583,6 +1602,7 @@ async function renderTicketsView() {
 
   try {
     var data = await api('GET', '/tickets');
+    if (!renderIsCurrent(epoch)) return;
     var tickets = data.tickets || [];
     var feed = $1('#ticketFeed');
     if (!feed) return;
@@ -1680,6 +1700,7 @@ async function renderTicketsView() {
     }).join('');
 
   } catch(err) {
+    if (!renderIsCurrent(epoch)) return;
     var f = $1('#ticketFeed');
     if (f) f.innerHTML = '<div class="card empty"><p>Unable to load reservations.</p></div>';
   }
@@ -1687,6 +1708,7 @@ async function renderTicketsView() {
 
 // ── VIEW 4: CHEF DASHBOARD ──────────────────────────────────────────────────
 async function renderChefView() {
+  var epoch = currentRenderEpoch;
   if (role() !== 'chef') {
     toast('Chef account required to access Chef Hub.');
     location.replace('#login');
@@ -1729,6 +1751,7 @@ async function renderChefView() {
       api('GET', '/events/mine').catch(() => ({ events: [] })),
       api('GET', '/private-requests').catch(() => ({ requests: [] }))
     ]);
+    if (!renderIsCurrent(epoch)) return;
     S.bookings = bData.bookings || [];
     S.events = evData.events || [];
     S.privateRequests = prData.requests || [];
@@ -1741,7 +1764,8 @@ async function renderChefView() {
 
     var pCount = S.bookings.filter(b => b.status === 'pending').length;
     var aCount = S.bookings.filter(b => b.status === 'approved').length;
-    $1('#chefStats').innerHTML = `
+    var cs = $1('#chefStats');
+    if (cs) cs.innerHTML = `
       <div class="stats">
         <div class="stat"><b>${S.privateRequests.length}</b><span>Private Requests</span></div>
         <div class="stat"><b>${pCount}</b><span>Pending Bookings</span></div>
@@ -1858,12 +1882,13 @@ async function renderChefView() {
     }
 
   } catch(err) {
-    toast(err.message);
+    if (renderIsCurrent(epoch)) toast(err.message);
   }
 }
 
 // ── VIEW 5: HOST DASHBOARD ──────────────────────────────────────────────────
 async function renderHostView() {
+  var epoch = currentRenderEpoch;
   if (role() !== 'host') {
     toast('Kitchen Host account required.');
     location.replace('#login');
@@ -1917,6 +1942,7 @@ async function renderHostView() {
       api('GET', '/slots').catch(() => ({ slots: [] })),
       api('GET', '/private-requests').catch(() => ({ requests: [] }))
     ]);
+    if (!renderIsCurrent(epoch)) return;
     S.bookings = bData.bookings || [];
     var hostId = S.session ? S.session.id : null;
     S.kitchens = (kData.kitchens || []).filter(k => !hostId || !k.host_id || k.host_id === hostId);
@@ -1926,7 +1952,8 @@ async function renderHostView() {
     var pCount = S.bookings.filter(b => b.status === 'pending').length;
     var aCount = S.bookings.filter(b => b.status === 'approved').length;
 
-    $1('#hostStats').innerHTML = `
+    var hs = $1('#hostStats');
+    if (hs) hs.innerHTML = `
       <div class="stats">
         <div class="stat"><b>${pCount}</b><span>Pending Requests</span></div>
         <div class="stat"><b>${aCount}</b><span>Approved Shifts</span></div>
@@ -2015,7 +2042,7 @@ async function renderHostView() {
     }
 
   } catch(err) {
-    toast(err.message);
+    if (renderIsCurrent(epoch)) toast(err.message);
   }
 }
 
@@ -2049,6 +2076,7 @@ function renderHostRequestsFeed() {
 
 // ── VIEW 6: ADMIN CONSOLE (RBAC Guarded) ────────────────────────────────────
 async function renderAdminView() {
+  var epoch = currentRenderEpoch;
   if (role() !== 'admin') {
     toast('Access denied. Administrator privileges required.');
     location.replace('#events');
@@ -2089,8 +2117,10 @@ async function renderAdminView() {
       api('GET', '/admin/kitchens?status=pending'),
       api('GET', '/admin/events?status=pending')
     ]);
+    if (!renderIsCurrent(epoch)) return;
     var st = sData.stats || {};
-    $1('#adminStatsFeed').innerHTML = `
+    var asf = $1('#adminStatsFeed');
+    if (asf) asf.innerHTML = `
       <div class="banner">
         <div class="bn-h">${ICONS.shield} Marketplace Compliance & Platform Health <span class="badge">Live Production</span></div>
         <div class="bn-g">
@@ -2185,7 +2215,7 @@ async function renderAdminView() {
     }
 
   } catch(err) {
-    toast(err.message);
+    if (renderIsCurrent(epoch)) toast(err.message);
   }
 }
 
@@ -2330,12 +2360,14 @@ function bCard(b, isHost) {
 // ── ROUTER ──────────────────────────────────────────────────────────────────
 function route() {
   var r = getActiveRoute();
+  currentRenderEpoch = ++viewEpoch;
   updateNav();
 
-  // Enforce welcome auth popup whenever no user is signed in
-  if (!S.session) {
-    showWelcomeModal();
-  }
+  // Only open the welcome gate on the signed-in → signed-out transition.
+  // Re-opening it on every route reset the Register tab while typing.
+  var signedIn = !!S.session;
+  if (!signedIn && lastAuthState !== false) showWelcomeModal();
+  lastAuthState = signedIn;
 
   var titles = {
     about: 'Platform Guide & About — GhostKitchen Cairo',
@@ -3032,11 +3064,8 @@ document.addEventListener('click', async e => {
     } else if (a === 'quick-verify-event') {
       try {
         toast('Approving pop-up event via admin credentials...');
-        var curToken = localStorage.getItem('gk_token');
         var adminAuth = await api('POST', '/demo-login', { role: 'admin' });
-        localStorage.setItem('gk_token', adminAuth.token);
-        await api('PATCH', '/events/' + id + '/verify');
-        if (curToken) localStorage.setItem('gk_token', curToken);
+        await api('PATCH', '/events/' + id + '/verify', null, adminAuth.token);
         toast('Supper club pop-up approved and published live!');
         route();
       } catch (err) {
@@ -3060,11 +3089,8 @@ document.addEventListener('click', async e => {
     } else if (a === 'quick-verify-kitchen') {
       try {
         toast('Verifying kitchen license via admin credentials...');
-        var curToken = localStorage.getItem('gk_token');
         var adminAuth = await api('POST', '/demo-login', { role: 'admin' });
-        localStorage.setItem('gk_token', adminAuth.token);
-        await api('PATCH', '/kitchens/' + id + '/verify');
-        if (curToken) localStorage.setItem('gk_token', curToken);
+        await api('PATCH', '/kitchens/' + id + '/verify', null, adminAuth.token);
         toast('Kitchen license verified and listed publicly!');
         route();
       } catch (err) {
@@ -3087,6 +3113,9 @@ function fail(f, m, el) {
 document.addEventListener('submit', async e => {
   var f = e.target.closest('form');
   if (!f) return;
+  // The welcome modal has its own async submit handler. Running the global
+  // handler too re-enables its button while login is still in flight.
+  if (f.closest('#welcomeModal')) return;
   e.preventDefault();
 
   var subBtn = f.querySelector('button[type="submit"]');
@@ -3296,9 +3325,11 @@ document.addEventListener('change', e => {
 });
 
 // ── WELCOME MODAL ───────────────────────────────────────────────────────────
-function showWelcomeModal() {
+function showWelcomeModal(force) {
   var modal = document.getElementById('welcomeModal');
   if (!modal) return;
+  // Don't wipe the form a guest is typing in when another route event fires.
+  if (!force && !modal.classList.contains('hidden')) return;
   modal.classList.remove('hidden');
 
   // Reset error alerts
@@ -3462,7 +3493,13 @@ initWelcomeModal();
 // before routing, otherwise role guards redirect to the wrong page.
 window.addEventListener('hashchange', () => { if (bootReady) route(); });
 window.addEventListener('popstate', () => { if (bootReady) route(); });
-window.addEventListener('storage', () => { initSession(); if (bootReady) route(); });
+var storageTimer;
+window.addEventListener('storage', e => {
+  if (e.key && e.key.indexOf('gk_') !== 0) return;
+  // gk_token and gk_state_v4 are written together; coalesce the two events.
+  clearTimeout(storageTimer);
+  storageTimer = setTimeout(() => { initSession(); if (bootReady) route(); }, 80);
+});
 
 verifyTokenOnStartup().finally(() => {
   bootReady = true;

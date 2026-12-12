@@ -133,7 +133,8 @@ router.patch('/:id/approve', verifyToken, requireRole('host'), validateUUID(), a
        FROM bookings b
        JOIN slots    s ON s.id = b.slot_id
        JOIN kitchens k ON k.id = s.kitchen_id
-       WHERE b.id = $1`,
+       WHERE b.id = $1
+       FOR UPDATE OF b`,
       [req.params.id]
     );
     if (!bRows.length) {
@@ -150,13 +151,17 @@ router.patch('/:id/approve', verifyToken, requireRole('host'), validateUUID(), a
       return;
     }
 
-    // Approve this booking
-    const { rows: approved } = await client.query(
+    // Approve this booking. The status guard makes concurrent approvals safe.
+    const { rows: approved, rowCount } = await client.query(
       `UPDATE bookings SET status = 'approved', decided_at = now()
-       WHERE id = $1
+       WHERE id = $1 AND status = 'pending'
        RETURNING id, booking_no, slot_id, chef_id, status, decided_at, updated_at`,
       [req.params.id]
     );
+    if (!rowCount) {
+      await rollback(client, res, 409, 'Booking was already decided by another host.');
+      return;
+    }
 
     // Mark the slot as booked
     await client.query(
@@ -203,10 +208,13 @@ router.patch('/:id/decline', verifyToken, requireRole('host'), validateUUID(), a
 
     const { rows } = await pool.query(
       `UPDATE bookings SET status = 'declined', decided_at = now()
-       WHERE id = $1
+       WHERE id = $1 AND status = 'pending'
        RETURNING id, booking_no, slot_id, chef_id, status, decided_at, updated_at`,
       [req.params.id]
     );
+    if (!rows.length) {
+      return res.status(409).json({ error: 'Booking was already decided by another host.' });
+    }
     return res.json({ booking: rows[0] });
 
   } catch (err) {

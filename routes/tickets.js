@@ -55,19 +55,20 @@ router.get('/', verifyToken, async (req, res) => {
 //   - setting unit_price from events.ticket_price
 //   - capacity check (raises exception if sold out)
 router.post('/', verifyToken, requireRole('attendee', 'chef', 'host'), validateUUID('event_id'), async (req, res) => {
+  const { event_id, quantity, dietary_notes } = req.body;
+
+  // Validate before taking a pool client so invalid requests never hold a
+  // connection during busy traffic.
+  const errors = [];
+  if (!event_id) errors.push('event_id is required.');
+  const qty = parseInt(quantity, 10);
+  if (isNaN(qty) || qty < 1 || qty > 10)
+    errors.push('quantity must be between 1 and 10 seats per booking.');
+  if (errors.length) return res.status(400).json({ error: errors.join(' ') });
+
   let client;
   try {
     client = await pool.connect();
-    const { event_id, quantity, dietary_notes } = req.body;
-
-    // Validate
-    const errors = [];
-    if (!event_id) errors.push('event_id is required.');
-    const qty = parseInt(quantity, 10);
-    if (isNaN(qty) || qty < 1 || qty > 10)
-      errors.push('quantity must be between 1 and 10 seats per booking.');
-    if (errors.length) return res.status(400).json({ error: errors.join(' ') });
-
     await client.query('BEGIN');
 
     // Event must exist, be verified, non-private, and its booking must be approved (FOR UPDATE lock)
