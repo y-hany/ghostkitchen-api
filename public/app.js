@@ -40,6 +40,8 @@ var EVENT_PHOTOS = [
 ];
 
 var S, flash = null;
+var authFailHandled = false;
+var bootReady = false;
 var $ = (s, r) => [].slice.call((r || document).querySelectorAll(s)), $1 = (s, r) => (r || document).querySelector(s);
 var $$ = s => [].slice.call(document.querySelectorAll(s));
 var fmt = n => { var v = Number(n || 0); return (Number.isFinite(v) ? v : 0).toLocaleString('en-US') + ' EGP'; };
@@ -138,7 +140,9 @@ async function api(method, path, body) {
     var data = await res.json().catch(() => ({}));
     if (res.status === 401) {
       var isAuthEndpoint = path === '/login' || path === '/register' || path === '/demo-login';
-      if (!isAuthEndpoint) {
+      if (!isAuthEndpoint && !authFailHandled) {
+        // Several requests can fail together; only handle the expiry once.
+        authFailHandled = true;
         localStorage.removeItem('gk_token');
         localStorage.removeItem(K);
         if (S) S.session = null;
@@ -206,6 +210,7 @@ async function verifyTokenOnStartup() {
 }
 
 function saveSession() {
+  authFailHandled = false;
   try {
     localStorage.setItem(K, JSON.stringify({ session: S.session }));
   } catch(e){}
@@ -279,6 +284,9 @@ function animateStats() {
     var raw = el.textContent.trim().replace(/,/g, '');
     var target = parseInt(raw, 10);
     if (isNaN(target) || target <= 0) return;
+    // A fast route change can restart the animation; cancel the old one so
+    // two loops never write to the same number at the same time.
+    if (el._statFrame) cancelAnimationFrame(el._statFrame);
     var duration = 400;
     var startTime = null;
     function step(timestamp) {
@@ -287,12 +295,13 @@ function animateStats() {
       var cur = Math.floor(progress * target);
       el.textContent = cur;
       if (progress < 1) {
-        requestAnimationFrame(step);
+        el._statFrame = requestAnimationFrame(step);
       } else {
         el.textContent = target;
+        el._statFrame = null;
       }
     }
-    requestAnimationFrame(step);
+    el._statFrame = requestAnimationFrame(step);
   });
 }
 
@@ -3446,11 +3455,18 @@ function showWelcomeErr(el, msg) {
 // ── INITIALIZE ──────────────────────────────────────────────────────────────
 initSession();
 initTheme();
-window.addEventListener('hashchange', route);
-window.addEventListener('popstate', route);
-window.addEventListener('storage', () => { initSession(); route(); });
-route();
 initWelcomeModal();
-verifyTokenOnStartup();
+
+// The saved session in localStorage can be stale (e.g. after switching demo
+// roles in another tab). Wait for /me to confirm who is actually signed in
+// before routing, otherwise role guards redirect to the wrong page.
+window.addEventListener('hashchange', () => { if (bootReady) route(); });
+window.addEventListener('popstate', () => { if (bootReady) route(); });
+window.addEventListener('storage', () => { initSession(); if (bootReady) route(); });
+
+verifyTokenOnStartup().finally(() => {
+  bootReady = true;
+  route();
+});
 
 })();
